@@ -898,6 +898,12 @@ export class MetaEditorComponent {
   openRowMenu(event: MouseEvent, row: ListRow): void {
     event.preventDefault();
     event.stopPropagation();
+    // like a left click: right click on an unselected entry moves the selection to it,
+    // right click inside the selection keeps it
+    if (!this.isSelected(row.address) && !this.extra.has(row.key)) {
+      this.extra.clear();
+      this.selectAddress(row.address, false);
+    }
     this.menu = { x: event.clientX, y: event.clientY, entry: row.entry };
   }
 
