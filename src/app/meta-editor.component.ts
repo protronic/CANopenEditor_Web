@@ -130,7 +130,7 @@ interface ValueRow {
                         title="Show all sub entries">Expand all</button>
                 <span class="meta-spacer"></span>
                 <label class="inline-check" title="Also list the entries that are hidden (right-click in the object dictionary: Show/Hide)">
-                  <input type="checkbox" [(ngModel)]="showHidden" />Show hidden entries ({{ hiddenCount() }})
+                  <input type="checkbox" [ngModel]="showHidden" (ngModelChange)="setShowHidden($event)" />Show hidden entries ({{ hiddenCount() }})
                 </label>
               </div>
               <div class="meta-scroll">
@@ -207,7 +207,7 @@ interface ValueRow {
                           <span>Include in firmware</span>
                         </label>
                       }
-                      @if (kind === 'description') { <small>Not inlcuded in firmware.</small> }
+                      @if (kind === 'description') { <small>Not included in firmware.</small> }
                       @if (kind === 'unit') {
                         <label class="inline-field">Multiplier
                           <input class="short" [ngModel]="entry.multiplier" (ngModelChange)="setMultiplier(entry, $event)" placeholder="1"
@@ -319,7 +319,7 @@ interface ValueRow {
               </label>
               <label class="od-check"><input type="checkbox" [(ngModel)]="onlyMissing" /><span>Only missing translations</span></label>
               <label class="od-check" title="Also list the entries that are not shown on the display">
-                <input type="checkbox" [(ngModel)]="showHidden" /><span>Show hidden entries ({{ hiddenCount() }})</span>
+                <input type="checkbox" [ngModel]="showHidden" (ngModelChange)="setShowHidden($event)" /><span>Show hidden entries ({{ hiddenCount() }})</span>
               </label>
               <input class="meta-filter" placeholder="Filter" [(ngModel)]="filter" />
             </div>
@@ -412,8 +412,8 @@ interface ValueRow {
 
     @if (menu; as menu) {
       <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
-        <button type="button" (click)="setRowHidden(false)" [disabled]="!menu.entry.hidden">Show</button>
-        <button type="button" (click)="setRowHidden(true)" [disabled]="menu.entry.hidden">Hide</button>
+        <button type="button" (click)="setRowHidden(false)" [disabled]="!canShow()">Show</button>
+        <button type="button" (click)="setRowHidden(true)" [disabled]="!canHide()">Hide</button>
       </div>
     }
   `,
@@ -445,6 +445,9 @@ interface ValueRow {
     .list-tools button { font-size: 0.74rem; padding: 0.1rem 0.5rem; }
     .list-tools .inline-check { font-size: 0.76rem; }
     .meta-list tr { cursor: pointer; }
+    /* Shift+click selects a block of entries; no text selection in the rows */
+    .meta-list tr, .meta-table tr { user-select: none; -webkit-user-select: none; }
+    .meta-table input, .meta-table textarea { user-select: text; -webkit-user-select: text; }
     /* Objects stand out from each other: a line above every object, a band for ARRAY/RECORD, a guide along their sub entries. */
     .meta-list tr.object td, .meta-table tr.object td { border-top: 1px solid #cdc2ae; }
     .meta-list tr.head td, .meta-table tr.head td { background: #e9e2d3; font-weight: 600; }
@@ -479,7 +482,7 @@ interface ValueRow {
     .preview.off { opacity: 0.55; }
     .entry-actions button { font-size: 0.85rem; padding: 0.1rem 0.55rem; line-height: 1.4; }
 
-    .preview { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0.45rem 0.7rem 0.55rem; display: flex; flex-direction: column; gap: 0.15rem; }
+    .preview { border: 1px solid var(--line); border-radius: 6px; background: #f2ece0; padding: 0.45rem 0.7rem 0.55rem; display: flex; flex-direction: column; gap: 0.15rem; }
     .preview-tag { font-size: 0.64rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
     .preview-row { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
     .preview-row strong { font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -898,13 +901,71 @@ export class MetaEditorComponent {
     this.menu = { x: event.clientX, y: event.clientY, entry: row.entry };
   }
 
-  /** Shows or hides the entry of the context menu in the lists. */
-  setRowHidden(hidden: boolean): void {
-    if (this.menu) {
-      setHidden(this.menu.entry, hidden);
+  /** Entries of the context menu: the clicked entry, the first selected entry and the entries selected with it. */
+  private menuTargets(): OdEntry[] {
+    if (!this.menu) {
+      return [];
     }
+    const primary = this.entry();
+    const extra = this.allRows().filter((row) => this.extra.has(row.key)).map((row) => row.entry);
+    return [...new Set([...(primary ? [primary] : []), ...extra, this.menu.entry])];
+  }
+
+  canShow(): boolean {
+    return this.menuTargets().some((entry) => entry.hidden);
+  }
+
+  canHide(): boolean {
+    return this.menuTargets().some((entry) => !entry.hidden);
+  }
+
+  /** Shows or hides the clicked entry and the entries selected with it in the lists. */
+  setRowHidden(hidden: boolean): void {
+    const targets = this.menuTargets();
     this.menu = null;
+    if (!targets.length) {
+      return;
+    }
+    const primary = this.entry();
+    const before = this.allRows(); // list before the change, including the entries about to leave
+    const index = before.findIndex((row) => row.entry === primary);
+    targets.forEach((entry) => setHidden(entry, hidden));
+    if (hidden && !this.showHidden) {
+      this.extra.clear();
+      // the selected entry leaves the list: continue with the nearest visible entry
+      if (primary && targets.includes(primary)) {
+        this.selectNearest(before, index, targets);
+      }
+    }
     this.touch();
+  }
+
+  /** Shows or removes the hidden entries; a selected hidden entry hands over to the nearest visible one. */
+  setShowHidden(show: boolean): void {
+    const before = this.allRows();
+    const index = before.findIndex((row) => this.isSelected(row.address));
+    this.showHidden = show;
+    if (!show) {
+      this.extra.clear();
+      if (before[index]?.hidden) {
+        this.selectNearest(before, index, []);
+      }
+    }
+  }
+
+  /** Selects the visible row nearest to the given position, leaving out the entries that just left the list. */
+  private selectNearest(rows: ListRow[], index: number, exclude: OdEntry[]): void {
+    const start = Math.max(index, 0);
+    let next: ListRow | undefined;
+    for (let distance = 0; distance < rows.length && !next; distance++) {
+      next = [rows[start + distance], rows[start - distance]]
+        .find((row) => row && !row.hidden && !exclude.includes(row.entry));
+    }
+    if (next) {
+      this.selectAddress(next.address, true);
+    } else {
+      this.selected = null;
+    }
   }
 
   @HostListener('document:click')
