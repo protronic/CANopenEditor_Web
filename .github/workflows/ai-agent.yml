@@ -2,7 +2,7 @@ name: AI Coding Agent
 
 # Start per Label am Issue (setzen duerfen nur Personen mit mind. Triage-Rechten):
 #   ai:claude   -> Claude (Python Claude Agent SDK, Org-Secret CLAUDE_API_KEY, Max-API-Guthaben)
-#   ai:mistral  -> derselbe Agent mit Mistral Devstral 2 (Org-Secret MISTRAL_API_KEY) ueber einen
+#   ai:mistral  -> derselbe Agent mit GLM-5.3, gehostet von Mistral in der EU (Org-Secret MISTRAL_API_KEY) ueber einen
 #                  LiteLLM-Proxy, der nur innerhalb des Jobs auf 127.0.0.1 laeuft
 # Rueckfragen/Nacharbeit per Kommentar @claude bzw. @mistral (nur Org-Mitglieder/Collaborators).
 # Waehrend des Laufs traegt das Issue das Label "in progress", danach "ai:done" bzw. "ai:failed".
@@ -109,9 +109,9 @@ jobs:
           echo "Starte LiteLLM-Proxy ..."
           cat > "$RUNNER_TEMP/litellm.yaml" <<'EOF'
           model_list:
-            - model_name: devstral
+            - model_name: agent-model
               litellm_params:
-                model: mistral/devstral-latest
+                model: mistral/zai-glm-5-3
                 api_key: os.environ/MISTRAL_API_KEY
           litellm_settings:
             drop_params: true
@@ -121,12 +121,12 @@ jobs:
           curl -sf http://127.0.0.1:4000/health/liveliness >/dev/null || { tail -n 30 "$RUNNER_TEMP/litellm.log"; exit 1; }
           {
             echo "ANTHROPIC_BASE_URL=http://127.0.0.1:4000"
-            echo "AGENT_MODEL=devstral"
-            echo "ANTHROPIC_MODEL=devstral"
-            echo "ANTHROPIC_SMALL_FAST_MODEL=devstral"
-            echo "ANTHROPIC_DEFAULT_OPUS_MODEL=devstral"
-            echo "ANTHROPIC_DEFAULT_SONNET_MODEL=devstral"
-            echo "ANTHROPIC_DEFAULT_HAIKU_MODEL=devstral"
+            echo "AGENT_MODEL=agent-model"
+            echo "ANTHROPIC_MODEL=agent-model"
+            echo "ANTHROPIC_SMALL_FAST_MODEL=agent-model"
+            echo "ANTHROPIC_DEFAULT_OPUS_MODEL=agent-model"
+            echo "ANTHROPIC_DEFAULT_SONNET_MODEL=agent-model"
+            echo "ANTHROPIC_DEFAULT_HAIKU_MODEL=agent-model"
             echo "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
           } >> "$GITHUB_ENV"
 
@@ -152,7 +152,7 @@ jobs:
           if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -q -m "Fix: Agent-Aenderungen zu #$ISSUE_NR ($BACKEND)" \
             -m "Ausgeloest von @$AUTHOR in #$ISSUE_NR." \
-            -m "Co-Authored-By: ${{ env.BACKEND == 'mistral' && 'Mistral Devstral <noreply@mistral.ai>' || 'Claude <noreply@anthropic.com>' }}"
+            -m "Co-Authored-By: ${{ env.BACKEND == 'mistral' && 'GLM-5.3 via Mistral <noreply@mistral.ai>' || 'Claude <noreply@anthropic.com>' }}"
           if git push -u origin HEAD; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=push_failed" >> "$GITHUB_OUTPUT"; fi
 
       - name: Pull Request anlegen
@@ -179,7 +179,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          name=$([ "$BACKEND" = mistral ] && echo "Mistral (Devstral)" || echo "Claude")
+          name=$([ "$BACKEND" = mistral ] && echo "Mistral (GLM-5.3)" || echo "Claude")
           {
             if [ "${{ steps.agent.outcome }}" = "success" ]; then echo "**$name** ist fertig."; else echo "**$name** ist auf einen Fehler gestossen."; fi
             echo
