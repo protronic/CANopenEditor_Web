@@ -444,6 +444,21 @@ async function showExportDialog(format) {
   }
 }
 
+// EDSSharp exits with code 0 even when it cannot export (e.g. unknown exporter type),
+// so success is only trusted when the expected output files actually exist.
+function expectedOutputFiles(targetPath, format) {
+  if (format === 'c') {
+    const base = targetPath.replace(/\.(c|h)$/i, '');
+    return [base + '.c', base + '.h'];
+  }
+  return [targetPath];
+}
+
+function firstLine(text, fallback) {
+  const line = String(text || '').trim().split('\n')[0];
+  return line || fallback;
+}
+
 function exportToFormat(xddContent, targetPath, format, isMeta = false, odContent = null) {
   if (!mainWindow) return;
   const converterPath = getConverterPath();
@@ -469,9 +484,17 @@ function exportToFormat(xddContent, targetPath, format, isMeta = false, odConten
     if (tempOdPath) {
       try { fs.unlinkSync(tempOdPath); } catch (e) {}
     }
-    if (error) {
+    const written = expectedOutputFiles(targetPath, format).filter((p) => fs.existsSync(p));
+    if (error || written.length === 0) {
       console.error('Export error:', stderr);
-      dialog.showMessageBoxSync(mainWindow, { type: 'error', title: 'Export Error', message: stderr.toString() || error.message });
+      const hint = isMeta
+        ? '\n\nThe bundled EDSSharp does not know the "CanOpenNodeMeta" exporter. Use a current EDSSharp release from the CANopenEditor releases (see README).'
+        : '';
+      dialog.showMessageBoxSync(mainWindow, {
+        type: 'error',
+        title: 'Export Error',
+        message: firstLine(stderr, error && error.message ? error.message : 'No output file was written.') + hint
+      });
       return;
     }
     dialog.showMessageBox(mainWindow, {
@@ -498,9 +521,13 @@ function convertAndLoad(inputPath, targetFormat) {
   const args = getEdsSharpArgs(inputPath, tempOutputPath, targetFormat, true);
   
   execFile(converterPath, args, (error, stdout, stderr) => {
-    if (error) {
+    if (error || !fs.existsSync(tempOutputPath)) {
       console.error('Conversion error:', stderr);
-      dialog.showMessageBoxSync(mainWindow, { type: 'error', title: 'Conversion Error', message: stderr.toString() || error.message });
+      dialog.showMessageBoxSync(mainWindow, {
+        type: 'error',
+        title: 'Conversion Error',
+        message: firstLine(stderr, error && error.message ? error.message : 'No converted file was written.')
+      });
       return;
     }
     mainWindow.webContents.send('load-converted-file', { path: tempOutputPath });
@@ -758,8 +785,8 @@ ipcMain.handle('import-dropped-file', async (event, { filePath, format }) => {
   const args = getEdsSharpArgs(filePath, tempOutputPath, format, true);
   await new Promise((resolve, reject) => {
     execFile(converterPath, args, (error, stdout, stderr) => {
-      if (error) {
-        reject(new Error(stderr.toString() || error.message));
+      if (error || !fs.existsSync(tempOutputPath)) {
+        reject(new Error(firstLine(stderr, error && error.message ? error.message : 'No converted file was written.')));
       } else {
         resolve();
       }
