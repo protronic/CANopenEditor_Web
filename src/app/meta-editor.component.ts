@@ -204,10 +204,10 @@ interface ValueRow {
                       @if (kind === 'tooltip') {
                         <label class="inline-check">
                           <input type="checkbox" [ngModel]="entry.textExport.includes('tooltip')" (ngModelChange)="setTooltipExport(entry, $event)" />
-                          <span>Export to firmware (meta.c)</span>
+                          <span>Include in firmware</span>
                         </label>
                       }
-                      @if (kind === 'description') { <small>No export to firmware (meta.c)</small> }
+                      @if (kind === 'description') { <small>Not inlcuded in firmware.</small> }
                       @if (kind === 'unit') {
                         <label class="inline-field">Multiplier
                           <input class="short" [ngModel]="entry.multiplier" (ngModelChange)="setMultiplier(entry, $event)" placeholder="1"
