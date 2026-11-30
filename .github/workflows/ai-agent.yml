@@ -69,6 +69,7 @@ jobs:
             echo "mode=issue" >> "$GITHUB_OUTPUT"
           fi
           echo "branch=$(git branch --show-current)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v5
         with:
@@ -134,13 +135,18 @@ jobs:
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ env.BACKEND == 'mistral' && env.LITELLM_KEY || secrets.CLAUDE_API_KEY }}
-          MAX_TURNS: "40"
+          MAX_TURNS: ${{ env.BACKEND == 'mistral' && '80' || '60' }}
         run: python .github/scripts/ai_agent.py
 
       - name: Aenderungen committen und pushen
         id: push
         if: always()
+        env:
+          BASE: ${{ steps.br.outputs.base }}
         run: |
+          # Falls der Agent selbst committet hat: auf den Ausgangsstand zuruecksetzen (Aenderungen bleiben),
+          # dann alles ausser .github/ neu committen.
+          git reset -q --soft "$BASE"
           git add -A
           git reset -q -- .github 2>/dev/null || true
           if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -153,16 +159,18 @@ jobs:
         id: pr
         if: always() && steps.br.outputs.mode == 'issue' && steps.push.outputs.changed == 'true'
         env:
+          OUTCOME: ${{ steps.agent.outcome }}
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ github.event.issue.title }}
         run: |
+          DRAFT=""; [ "$OUTCOME" = "success" ] || DRAFT="--draft"
           {
             echo "Automatisch erstellt vom AI Coding Agent ($BACKEND) zu #$ISSUE_NR."
             echo
             cat "$RUNNER_TEMP/agent_result.md" 2>/dev/null
           } > "$RUNNER_TEMP/pr_body.md"
           url=$(gh pr create --base "${{ github.event.repository.default_branch }}" --head "${{ steps.br.outputs.branch }}" \
-                  --title "Agent ($BACKEND): $TITLE" --body-file "$RUNNER_TEMP/pr_body.md")
+                  --title "Agent ($BACKEND): $TITLE" --body-file "$RUNNER_TEMP/pr_body.md" $DRAFT)
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Ergebnis kommentieren
