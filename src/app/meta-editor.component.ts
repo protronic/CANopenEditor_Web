@@ -61,6 +61,8 @@ interface ListRow {
   hidden: boolean;
   /** Hidden by its own mark, not only because its object is hidden. */
   hiddenOwn: boolean;
+  /** True if the entry is left out of the firmware export (meta.c/meta.h). */
+  exportOff: boolean;
   addressText: string;
   name: string;
   text: string;
@@ -135,7 +137,7 @@ interface ValueRow {
               </div>
               <div class="meta-scroll">
                 <table>
-                  <thead><tr><th>Address</th><th>Name</th><th>{{ language }}</th></tr></thead>
+                  <thead><tr><th>Address</th><th>Name</th><th>{{ language }}</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th></tr></thead>
                   <tbody>
                     @for (row of rows(); track row.key) {
                       <tr [class.selected]="isSelected(row.address)" [class.extra]="extra.has(row.key)" [class.sub]="row.isSub"
@@ -150,6 +152,7 @@ interface ValueRow {
                         </td>
                         <td>{{ row.name }}@if (row.isHead && isCollapsed(row)) {<small class="sub-count" title="Sub entries">{{ row.subCount }}</small>}@if (row.hiddenOwn) {<small class="off-tag">hidden</small>}</td>
                         <td>{{ row.text }}</td>
+                        <td class="export-col">@if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}</td>
                       </tr>
                     }
                   </tbody>
@@ -462,13 +465,9 @@ interface ValueRow {
     .sub-count { margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 999px; background: #d6cdbb; color: var(--ink); font-size: 0.68rem; font-weight: 400; }
     .meta-list tr.off td, .meta-table tr.off td { color: #9b9588; font-style: italic; }
     .off-tag { margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid #cfc7b7; border-radius: 3px; font-size: 0.66rem; font-style: normal; font-weight: 400; color: #8a8478; }
-    .meta-list tr.selected td { background: #0a64c8; color: white; }
-    .meta-list tr.selected .twisty { color: white; }
-    .meta-list tr.selected .off-tag { color: white; border-color: rgb(255 255 255 / 60%); }
-    .meta-list tr.selected .sub-count { background: rgb(255 255 255 / 25%); color: white; }
+    .meta-list tr.selected td { background: #e4eef8; font-weight: 700; }
     .meta-list tr.extra td { background: #e4eef8; }
     .meta-list td:nth-child(3) { color: var(--muted); }
-    .meta-list tr.selected td:nth-child(3) { color: white; }
     .dot { color: #d27a00; margin-left: 0.25rem; font-size: 0.7rem; }
     .meta-detail { min-height: 0; overflow: auto; padding: 0.7rem 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.85rem; }
     .entry-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
@@ -686,6 +685,7 @@ export class MetaEditorComponent {
         isHead: sub == null && isComplex(object),
         hidden,
         hiddenOwn: entry.hidden || (!sub && object.disabled),
+        exportOff: isExportOff(entry) || (sub != null && isExportOff(object)),
         addressText: sub ? `:${addressText.slice(-2)}` : addressText.replace(/:00$/, ''),
         name: entry.name,
         text: displayText(entry, 'label', this.language, this.fallback()),

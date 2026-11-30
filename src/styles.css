@@ -366,6 +366,12 @@ button.collapse {
 
 .off-tag { margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid #cfc7b7; border-radius: 3px; font-size: 0.66rem; font-style: normal; font-weight: 400; color: #8a8478; }
 
+.fw-check { color: #c0392b; font-weight: 700; }
+
+.fw-none { color: #8a8478; font-weight: 700; }
+
+th.export-col, td.export-col { text-align: center; width: 3rem; white-space: nowrap; }
+
 .od-main {
   display: flex;
   flex-direction: column;
