@@ -161,12 +161,12 @@ bin/
 
 ### Development mode
 
-In development (`npm run electron:dev` / `npm run electron:start`), the binary is loaded directly from the repository:
+In development (`npm run electron:dev` / `npm run electron:start`), a missing binary is downloaded automatically before Electron starts (via `scripts/download-edssharp.js`) from the CANopenEditor releases:
 
-- Linux: `bin/linux/EDSSharp`
-- Windows: `bin/win/EDSSharp.exe`
+- Linux: https://github.com/protronic/CANopenEditor/releases/latest/download/EDSSharp-linux-x64.tar.gz → `bin/linux/EDSSharp`
+- Windows: https://github.com/protronic/CANopenEditor/releases/latest/download/EDSSharp-win-x64.zip → `bin/win/EDSSharp.exe`
 
-Make sure the Linux binary is executable: `chmod +x bin/linux/EDSSharp`.
+The archive is extracted and the Linux binary is made executable automatically. If the binary already exists in `bin/`, nothing is downloaded.
 
 ### Packaged apps
 
