@@ -5,16 +5,11 @@ import { InsertProfileComponent } from './insert-profile.component';
 import { ObjectDictionaryComponent } from './object-dictionary.component';
 import { PdoViewComponent } from './pdo-view.component';
 import { DialogService } from './state/dialog.service';
-import { OpenDevice, ProjectStore } from './state/project.store';
+import { OpenDevice, ProjectStore, SaveFileHandle } from './state/project.store';
 import { ConverterService, LoadConvertedFileEvent, ExportFileEvent } from './services/converter.service';
 import { Subscription } from 'rxjs';
 
 type EditorTab = 'info' | 'od' | 'rx' | 'tx';
-
-interface SaveFileHandle {
-  readonly name: string;
-  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
-}
 
 type SaveFilePickerWindow = Window & {
   showSaveFilePicker?: (options: {
@@ -192,7 +187,7 @@ export class AppComponent implements OnInit, OnDestroy {
   async saveAs(): Promise<void> {
     const device = this.store.selected();
     if (!device) return;
-    
+
     if (this.converter.isElectron) {
       const filePath = await (window as any).electronAPI.saveFileDialog({
         title: 'Save as XDD file',
@@ -202,7 +197,23 @@ export class AppComponent implements OnInit, OnDestroy {
       if (filePath) {
         await this.saveToPath(device, filePath);
       }
+      return;
     }
+
+    // Browser: always ask for a file, then remember the handle so Save writes back directly
+    let handle: SaveFileHandle | null = null;
+    try {
+      handle = await this.pickSaveHandle(device);
+    } catch (error) {
+      if ((error as DOMException).name === 'AbortError') {
+        return;
+      }
+    }
+    if (handle) {
+      await this.writeToHandle(device, handle);
+      return;
+    }
+    this.download(device);
   }
 
   private async loadConvertedFile(filePath: string): Promise<void> {
@@ -280,15 +291,14 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!device) {
       return;
     }
-    
-    // If file was opened from disk or already saved, save directly without dialog
-    if (this.converter.isElectron && device.filePath) {
-      await this.saveToPath(device, device.filePath);
-      return;
-    }
-    
-    // Otherwise show save dialog (new or imported file)
+
     if (this.converter.isElectron) {
+      // If file was opened from disk or already saved, save directly without dialog
+      if (device.filePath) {
+        await this.saveToPath(device, device.filePath);
+        return;
+      }
+      // Otherwise show save dialog (new or imported file)
       const filePath = await (window as any).electronAPI.saveFileDialog({
         title: 'Save XDD file',
         format: 'xdd',
@@ -299,36 +309,51 @@ export class AppComponent implements OnInit, OnDestroy {
       }
       return;
     }
-    
-    // Browser fallback
-    const picker = (window as SaveFilePickerWindow).showSaveFilePicker;
+
+    // Browser: if a handle is known from a previous save, write back directly without picker
+    if (device.fileHandle) {
+      await this.writeToHandle(device, device.fileHandle);
+      return;
+    }
+
+    // Otherwise ask for a file (new or imported device)
     let handle: SaveFileHandle | null = null;
-    if (picker) {
-      try {
-        handle = await picker.call(window, {
-          suggestedName: this.store.saveName(device),
-          types: [{ description: 'XDD file', accept: { 'application/xml': ['.xdd'] } }],
-        });
-      } catch (error) {
-        if ((error as DOMException).name === 'AbortError') {
-          return;
-        }
+    try {
+      handle = await this.pickSaveHandle(device);
+    } catch (error) {
+      if ((error as DOMException).name === 'AbortError') {
+        return;
       }
     }
     if (handle) {
-      const xml = this.store.serialize(device, handle.name).xml;
-      try {
-        const writable = await handle.createWritable();
-        await writable.write(xml);
-        await writable.close();
-      } catch {
-        void this.dialogs.error(`"${handle.name}" could not be written.`);
-        return;
-      }
-      this.store.markSaved(device.id, handle.name);
+      await this.writeToHandle(device, handle);
       return;
     }
     this.download(device);
+  }
+
+  private async pickSaveHandle(device: OpenDevice): Promise<SaveFileHandle | null> {
+    const picker = (window as SaveFilePickerWindow).showSaveFilePicker;
+    if (!picker) {
+      return null;
+    }
+    return await picker.call(window, {
+      suggestedName: this.store.saveName(device),
+      types: [{ description: 'XDD file', accept: { 'application/xml': ['.xdd'] } }],
+    });
+  }
+
+  private async writeToHandle(device: OpenDevice, handle: SaveFileHandle): Promise<void> {
+    const xml = this.store.serialize(device, handle.name).xml;
+    try {
+      const writable = await handle.createWritable();
+      await writable.write(xml);
+      await writable.close();
+    } catch {
+      void this.dialogs.error(`"${handle.name}" could not be written.`);
+      return;
+    }
+    this.store.markSaved(device.id, handle.name, null, handle);
   }
 
   private download(device: OpenDevice): void {

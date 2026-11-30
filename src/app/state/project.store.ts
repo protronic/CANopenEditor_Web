@@ -8,11 +8,19 @@ import { InsertRow, buildInsertRows, insertSelected, profileUrl } from '../xdd/p
 import { pdoSlots } from '../xdd/pdo';
 import { syncMonitoredNodes, trackHeartbeatConsumers } from '../xdd/heartbeat';
 
+/** Handle returned by the browser's showSaveFilePicker; structurally compatible with FileSystemFileHandle. */
+export interface SaveFileHandle {
+  readonly name: string;
+  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
+}
+
 export interface OpenDevice {
   id: string;
   fileName: string;
   /** Full path if the file was opened from disk or saved; null for new/imported devices */
   filePath: string | null;
+  /** Browser: handle from showSaveFilePicker, so Save can write back without showing the picker again */
+  fileHandle: SaveFileHandle | null;
   dirty: boolean;
   document: DeviceDocument;
   /** Counts changes to the document, so views recompute derived data only after a change. */
@@ -142,9 +150,9 @@ export class ProjectStore {
     return { fileName: name, xml: writeXdd(device.document, now) };
   }
 
-  markSaved(id: string, fileName: string, filePath: string | null = null): void {
+  markSaved(id: string, fileName: string, filePath: string | null = null, fileHandle: SaveFileHandle | null = null): void {
     this.devices.update((list) => list.map((device) => (
-      device.id === id ? { ...device, dirty: false, fileName, filePath, revision: device.revision + 1 } : device
+      device.id === id ? { ...device, dirty: false, fileName, filePath, fileHandle, revision: device.revision + 1 } : device
     )));
   }
 
@@ -160,6 +168,7 @@ export class ProjectStore {
       id: globalThis.crypto.randomUUID(),
       fileName,
       filePath,
+      fileHandle: null,
       dirty,
       document,
       revision: 0,
