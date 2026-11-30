@@ -25,8 +25,11 @@ Bekannt (Stand Einrichtung): `src/app/xdd/xdd-codec.spec.ts` und
 Vitest ohne jsdom-Umgebung läuft. Das ist ein bestehender Fehler, nicht durch deine
 Änderung verursacht — außer das Issue betrifft genau das.
 
-## Arbeiten über GitHub (AI Coding Agent: Label `ai:claude`/`ai:mistral` oder Kommentar `@claude`/`@mistral`)
+## Arbeiten über GitHub (AI Coding Agent: Labels `ai:claude`, `ai:claude-opus`, `ai:mistral`, `ai:mistral-large` bzw. Kommentar `@…`)
 - Antworte in Issues und PRs auf Deutsch.
+- Größere Aufträge in unabhängige Teilaufgaben zerlegen und diese parallel an Subagenten geben
+  (`worker`, und wo vorhanden `worker-fast` für einfache Teile; verschiedene Dateien pro Worker);
+  kleine Aufträge direkt erledigen.
 - Nicht selbst committen oder pushen: Das übernimmt der Workflow `ai-agent.yml`
   (Branch `ai/issue-…` plus Pull Request bzw. Commit auf den PR-Branch). Der Pull
   Request ist die Übergabe an einen Menschen, der im Browser testet und dann merged
