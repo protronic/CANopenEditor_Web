@@ -100,7 +100,10 @@ jobs:
           key="sk-$(openssl rand -hex 32)"
           echo "::add-mask::$key"
           echo "LITELLM_KEY=$key" >> "$GITHUB_ENV"
-          pip install --quiet "litellm[proxy]==1.111.1"
+          echo "Installiere LiteLLM (ca. 30-60 s) ..."
+          pip install --quiet uv
+          uv pip install --system --quiet "litellm[proxy]==1.111.1"
+          echo "Starte LiteLLM-Proxy ..."
           cat > "$RUNNER_TEMP/litellm.yaml" <<'EOF'
           model_list:
             - model_name: devstral
