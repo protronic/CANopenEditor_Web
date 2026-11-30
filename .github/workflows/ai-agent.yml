@@ -1,7 +1,7 @@
 name: AI Coding Agent
 
 # Aufruf per Kommentar in einem Issue oder Pull Request (nur Org-Mitglieder/Collaborators):
-#   /fix      -> Claude (Python Claude Agent SDK, Org-Secret CLAUDE_API_KEY, Max-API-Guthaben)
+#   @claude   -> Claude (Python Claude Agent SDK, Org-Secret CLAUDE_API_KEY, Max-API-Guthaben)
 #   @mistral  -> derselbe Agent mit Mistral Devstral 2 (Org-Secret MISTRAL_API_KEY) ueber einen
 #                LiteLLM-Proxy, der nur innerhalb des Jobs auf 127.0.0.1 laeuft
 # In einem Issue legt der Agent einen Branch ai/issue-<nr>-... und einen PR an,
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   run-agent:
     if: >-
-      (contains(github.event.comment.body, '/fix') || contains(github.event.comment.body, '@mistral')) &&
+      (contains(github.event.comment.body, '@claude') || contains(github.event.comment.body, '@mistral')) &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 60
