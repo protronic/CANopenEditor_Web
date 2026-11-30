@@ -1,0 +1,21 @@
+# Temporaerer Test des API-Keys (wird vor dem Merge entfernt)
+name: claude-debug
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.CLAUDE_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          show_full_output: "true"
+          prompt: "Antworte nur mit dem Wort OK."
+          claude_args: "--max-turns 1"
