@@ -94,6 +94,8 @@ export interface OdEntry {
   description: string;
   denotation: string;
   disabled: boolean;
+  /** Hidden in the GUI lists (own property, independent of the firmware export); stored as CO_hidden. */
+  hidden: boolean;
   countLabel: string;
   storageGroup: string;
   flagsPdo: boolean;
@@ -340,6 +342,7 @@ export function createEntry(partial: Partial<OdEntry> & Pick<OdEntry, 'index' | 
     description: partial.description ?? '',
     denotation: partial.denotation ?? '',
     disabled: partial.disabled ?? false,
+    hidden: partial.hidden ?? false,
     countLabel: partial.countLabel ?? '',
     storageGroup: partial.storageGroup ?? 'RAM',
     flagsPdo: partial.flagsPdo ?? false,

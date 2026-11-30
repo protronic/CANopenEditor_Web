@@ -16,6 +16,7 @@ import {
   removeMetaEntry,
   resolveMetaAddress,
   setExportOff,
+  setHidden,
   setValueTexts,
   suggestMetaAddresses,
   syncWithOd,
@@ -403,20 +404,20 @@ describe('entries not shown on the display', () => {
     const sub2 = inputs.subObjects.find((sub) => sub.subIndex === 2)!;
     expect(isHidden(inputs, null)).toBe(false);
 
-    setExportOff(sub1, true);
+    setHidden(sub1, true);
     expect(isHidden(inputs, sub1)).toBe(true);
     expect(isHidden(inputs, sub2)).toBe(false);
     expect(isHidden(inputs, null)).toBe(false);
     expect(isHiddenAt(meta, { index: 0x2110, sub: 1 })).toBe(true);
-    setExportOff(sub1, false);
+    setHidden(sub1, false);
 
-    setExportOff(inputs, true);
+    setHidden(inputs, true);
     expect(isHidden(inputs, null)).toBe(true);
     expect(isHidden(inputs, sub1)).toBe(true);
     expect(isHiddenAt(meta, { index: 0x2110, sub: 2 })).toBe(true);
     expect(isHiddenAt(meta, { index: 0x2100, sub: 0 })).toBe(false);
 
-    // a disabled object is not exported either
+    // a disabled object is hidden as well
     const temp = findObject(meta, 0x2100)!;
     temp.disabled = true;
     expect(isHidden(temp, null)).toBe(true);
@@ -438,7 +439,7 @@ describe('entries not shown on the display', () => {
     expect(isHiddenAt(meta, { index: 0x2120, sub: 1 })).toBe(false);
   });
 
-  it('keeps the texts and the exported text kinds, and stores the mark like libEDSsharp', () => {
+  it('keeps the texts and the exported text kinds, and stores the marks like libEDSsharp', () => {
     const meta = createMetaProject(od(), options);
     const temp = findObject(meta, 0x2100)!;
     temp.textExport = ['tooltip'];
@@ -451,8 +452,23 @@ describe('entries not shown on the display', () => {
     expect(xml).toContain('name="CO_textExport" value="tooltip,none"');
     const again = findObject(parseXdd(xml), 0x2100)!;
     expect(isExportOff(again)).toBe(true);
+    // old mark "none" also keeps the entry hidden (CO_hidden migration)
+    expect(again.hidden).toBe(true);
     setExportOff(again, false);
     expect(again.textExport).toEqual(['tooltip']);
+  });
+
+  it('stores hidden as CO_hidden, independent of the firmware export', () => {
+    const meta = createMetaProject(od(), options);
+    const temp = findObject(meta, 0x2100)!;
+    setHidden(temp, true);
+    expect(isExportOff(temp)).toBe(false);
+    const xml = writeXdd(meta);
+    expect(xml).toContain('name="CO_hidden" value="true"');
+    const again = findObject(parseXdd(xml), 0x2100)!;
+    expect(again.hidden).toBe(true);
+    expect(isHidden(again, null)).toBe(true);
+    expect(isExportOff(again)).toBe(false);
   });
 
   it('leaves hidden entries out of the checks and the suggestions', () => {
@@ -461,17 +477,17 @@ describe('entries not shown on the display', () => {
     const temp = findObject(meta, 0x2100)!;
     temp.texts['label:de'] = 'A label that is too long';
     expect(checkMeta(meta, source).some((issue) => issue.address.index === 0x2100)).toBe(true);
-    setExportOff(temp, true);
+    setHidden(temp, true);
     expect(checkMeta(meta, source).filter((issue) => issue.address.index === 0x2100)).toEqual([]);
 
     // an entry that refers to it gets no texts: reported
     findObject(source, 0x2101)!.metaRef = '0x2100';
     expect(checkMeta(meta, source).map((issue) => `${issue.kind} ${issue.message}`))
-      .toContain('dangling-ref 0x2101:00: UI address 0x2100:00 is not shown on the display, its texts are not exported');
+      .toContain('dangling-ref 0x2101:00: UI address 0x2100:00 is hidden in the GUI');
 
     const temp2 = createEntry({ index: 0x2105, name: 'Boiler temperature 3', dataType: temp.dataType });
     expect(suggestMetaAddresses(meta, temp2, null).map((suggestion) => suggestion.ref)).not.toContain('0x2100');
-    setExportOff(temp, false);
+    setHidden(temp, false);
     expect(suggestMetaAddresses(meta, temp2, null).map((suggestion) => suggestion.ref)).toContain('0x2100');
   });
 });

@@ -362,6 +362,10 @@ button.collapse {
 
 .od-group tr.disabled td { color: #b0b0b0; }
 
+.od-group tr.hidden td, .od-subs tr.hidden td { color: #b0b0b0; font-style: italic; }
+
+.off-tag { margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid #cfc7b7; border-radius: 3px; font-size: 0.66rem; font-style: normal; font-weight: 400; color: #8a8478; }
+
 .od-main {
   display: flex;
   flex-direction: column;

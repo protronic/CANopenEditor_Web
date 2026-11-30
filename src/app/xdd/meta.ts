@@ -38,8 +38,8 @@ export const DEFAULT_MAX_LENGTH: Record<string, number> = {
 export const VALUE_PREFIX = 'value.';
 
 /**
- * Entry of CO_textExport: the entry is not shown on the display, none of its texts are exported into firmware.
- * On an ARRAY/RECORD object this includes its sub entries.
+ * Entry of CO_textExport: none of the entry's texts are exported into firmware (meta.c).
+ * On an ARRAY/RECORD object this includes its sub entries. Independent of the GUI visibility (CO_hidden).
  */
 export const EXPORT_NONE = 'none';
 
@@ -195,26 +195,30 @@ export function displayText(entry: OdEntry | null, kind: string, language: strin
   return getText(entry, kind, language) || getText(entry, kind, fallback);
 }
 
-/** True if the entry itself is marked as not shown on the display. */
+/** True if the entry itself is marked as not exported into firmware (meta.c). */
 export function isExportOff(entry: OdEntry): boolean {
   return entry.textExport.includes(EXPORT_NONE);
 }
 
-/** Marks an entry as shown or not shown on the display; its texts and exported text kinds are kept. */
+/** Marks an entry as exported into firmware or not; its texts and exported text kinds are kept. */
 export function setExportOff(entry: OdEntry, off: boolean): void {
   const kinds = entry.textExport.filter((kind) => kind !== EXPORT_NONE);
   entry.textExport = off ? [...kinds, EXPORT_NONE] : kinds;
 }
 
-/**
- * True if a meta entry is not shown on the display: it or its object is marked, or the object is disabled.
- * Such entries are not exported into firmware.
- */
-export function isHidden(object: OdEntry, sub: OdEntry | null): boolean {
-  return object.disabled || isExportOff(object) || (sub != null && isExportOff(sub));
+/** Hides an entry in the GUI lists or shows it again; independent of the firmware export. */
+export function setHidden(entry: OdEntry, hidden: boolean): void {
+  entry.hidden = hidden;
 }
 
-/** True if the meta project has an entry at the address and it is not shown on the display. */
+/**
+ * True if a meta entry is hidden in the GUI lists: it or its object is marked hidden, or the object is disabled.
+ */
+export function isHidden(object: OdEntry, sub: OdEntry | null): boolean {
+  return object.disabled || object.hidden || (sub != null && sub.hidden);
+}
+
+/** True if the meta project has an entry at the address and it is hidden in the GUI. */
 export function isHiddenAt(meta: DeviceDocument, address: MetaAddress): boolean {
   const object = meta.objects.find((entry) => entry.index === address.index);
   if (!object) {
@@ -489,7 +493,7 @@ export function createMetaProject(od: DeviceDocument, options: CreateMetaOptions
   for (const { object, sub } of metaEntries(meta)) {
     if (sub?.subIndex === 0) {
       sub.metaRef = '';
-      setExportOff(sub, true); // "Highest sub-index supported" is not shown on a display
+      setHidden(sub, true); // "Highest sub-index supported" is hidden in the GUI lists
       continue;
     }
     prefill(sub ?? object, options.sourceLanguage);
@@ -521,7 +525,7 @@ export interface SyncResult {
 /**
  * Brings the meta project in line with the object dictionary: missing objects and sub entries are added
  * (with prefilled label; sub-index 0 as not shown on the display), names, types and structure data are
- * updated, texts are kept. Objects below fromIndex are only updated, not added.
+ * updated, texts are kept (sub-index 0 starts hidden). Objects below fromIndex are only updated, not added.
  */
 export function syncWithOd(meta: DeviceDocument, od: DeviceDocument, fromIndex: number, sourceLanguage: string): SyncResult {
   const result: SyncResult = { added: [], updated: [], orphaned: [] };
@@ -537,7 +541,7 @@ export function syncWithOd(meta: DeviceDocument, od: DeviceDocument, fromIndex: 
         (sub ?? object).textExport = [];
         (sub ?? object).multiplier = '';
         if (sub?.subIndex === 0) {
-          setExportOff(sub, true);
+          setHidden(sub, true);
         } else {
           prefill(sub ?? object, sourceLanguage);
         }
@@ -557,7 +561,7 @@ export function syncWithOd(meta: DeviceDocument, od: DeviceDocument, fromIndex: 
         copy.textExport = [];
         copy.multiplier = '';
         if (copy.subIndex === 0) {
-          setExportOff(copy, true);
+          setHidden(copy, true);
         } else {
           prefill(copy, sourceLanguage);
         }
@@ -621,7 +625,7 @@ export function checkMeta(meta: DeviceDocument, od: DeviceDocument | null): Meta
   const languages = languagesOf(meta);
   for (const { address, object, sub } of metaEntries(meta)) {
     if (isHidden(object, sub)) {
-      continue; // not shown on the display: its texts are not exported and need no checks
+      continue; // hidden in the GUI: need no checks
     }
     const entry = sub ?? object;
     const where = formatMetaAddress(address);
@@ -671,7 +675,7 @@ export function checkMeta(meta: DeviceDocument, od: DeviceDocument | null): Meta
       if (!entryAt(meta, target)) {
         issues.push({ kind: 'dangling-ref', address, message: `${formatMetaAddress(address)}: UI address ${formatMetaAddress(target)} does not exist` });
       } else if (!object.disabled && isHiddenAt(meta, target)) {
-        issues.push({ kind: 'dangling-ref', address, message: `${formatMetaAddress(address)}: UI address ${formatMetaAddress(target)} is not shown on the display, its texts are not exported` });
+        issues.push({ kind: 'dangling-ref', address, message: `${formatMetaAddress(address)}: UI address ${formatMetaAddress(target)} is hidden in the GUI` });
       }
     }
   }

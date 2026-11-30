@@ -8,7 +8,7 @@
     (at your option) any later version.
 */
 
-import { Component, ElementRef, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DeviceDocument, OdEntry } from './model/device';
 import { DraggableDirective } from './draggable.directive';
@@ -41,6 +41,7 @@ import {
   removeMetaEntry,
   sameAddress,
   setExportOff,
+  setHidden,
   setText,
   setValueTexts,
   syncWithOd,
@@ -56,7 +57,7 @@ interface ListRow {
   isSub: boolean;
   /** ARRAY/RECORD object: its sub entries follow and can be folded away. */
   isHead: boolean;
-  /** Not shown on the display (not exported). */
+  /** Hidden in the list (own mark or inherited from the object). */
   hidden: boolean;
   /** Hidden by its own mark, not only because its object is hidden. */
   hiddenOwn: boolean;
@@ -128,8 +129,8 @@ interface ValueRow {
                 <button type="button" class="quiet" (click)="expandAll()" [disabled]="filtering() || !collapsed.size"
                         title="Show all sub entries">Expand all</button>
                 <span class="meta-spacer"></span>
-                <label class="inline-check" title="Also list the entries that are not shown on the display (see 'On display' of an entry)">
-                  <input type="checkbox" [(ngModel)]="showHidden" />Hidden ({{ hiddenCount() }})
+                <label class="inline-check" title="Also list the entries that are hidden (right-click in the object dictionary: Show/Hide)">
+                  <input type="checkbox" [(ngModel)]="showHidden" />Show hidden entries ({{ hiddenCount() }})
                 </label>
               </div>
               <div class="meta-scroll">
@@ -139,7 +140,7 @@ interface ValueRow {
                     @for (row of rows(); track row.key) {
                       <tr [class.selected]="isSelected(row.address)" [class.extra]="extra.has(row.key)" [class.sub]="row.isSub"
                           [class.object]="!row.isSub" [class.head]="row.isHead" [class.off]="row.hidden"
-                          (click)="clickRow($event, row)">
+                          (click)="clickRow($event, row)" (contextmenu)="openRowMenu($event, row)">
                         <td>
                           @if (row.isHead) {
                             <button type="button" class="twisty" (click)="toggle($event, row)" [disabled]="filtering()"
@@ -167,7 +168,7 @@ interface ValueRow {
                   <div class="entry-actions">
                     @let shown = visibility();
                     <label class="inline-check on-display" [title]="shown.hint">
-                      <input type="checkbox" [ngModel]="!shown.hidden" (ngModelChange)="setOnDisplay($event)" [disabled]="shown.inherited" />On display@if (extra.size) {<small>&nbsp;({{ extra.size + 1 }} entries)</small>}
+                      <input type="checkbox" [ngModel]="!isExportOff(entry)" (ngModelChange)="setFirmwareExport($event)" [disabled]="shown.inherited" />Export to firmware (meta.c)@if (extra.size) {<small>&nbsp;({{ extra.size + 1 }} entries)</small>}
                     </label>
                     <button type="button" class="quiet" (click)="step(-1)" [disabled]="!canStep(-1)" title="Previous entry (Alt+↑)" aria-label="Previous entry">‹</button>
                     <button type="button" class="quiet" (click)="step(1)" [disabled]="!canStep(1)" title="Next entry (Alt+↓)" aria-label="Next entry">›</button>
@@ -203,10 +204,10 @@ interface ValueRow {
                       @if (kind === 'tooltip') {
                         <label class="inline-check">
                           <input type="checkbox" [ngModel]="entry.textExport.includes('tooltip')" (ngModelChange)="setTooltipExport(entry, $event)" />
-                          <span>also in firmware (meta.c)</span>
+                          <span>Export to firmware (meta.c)</span>
                         </label>
                       }
-                      @if (kind === 'description') { <small>for web pages, not in firmware</small> }
+                      @if (kind === 'description') { <small>No export to firmware (meta.c)</small> }
                       @if (kind === 'unit') {
                         <label class="inline-field">Multiplier
                           <input class="short" [ngModel]="entry.multiplier" (ngModelChange)="setMultiplier(entry, $event)" placeholder="1"
@@ -318,7 +319,7 @@ interface ValueRow {
               </label>
               <label class="od-check"><input type="checkbox" [(ngModel)]="onlyMissing" /><span>Only missing translations</span></label>
               <label class="od-check" title="Also list the entries that are not shown on the display">
-                <input type="checkbox" [(ngModel)]="showHidden" /><span>Hidden ({{ hiddenCount() }})</span>
+                <input type="checkbox" [(ngModel)]="showHidden" /><span>Show hidden entries ({{ hiddenCount() }})</span>
               </label>
               <input class="meta-filter" placeholder="Filter" [(ngModel)]="filter" />
             </div>
@@ -332,7 +333,8 @@ interface ValueRow {
                 </thead>
                 <tbody>
                   @for (row of tableRows(); track row.key) {
-                    <tr [class.sub]="row.isSub" [class.object]="!row.isSub" [class.head]="row.isHead" [class.off]="row.hidden">
+                    <tr [class.sub]="row.isSub" [class.object]="!row.isSub" [class.head]="row.isHead" [class.off]="row.hidden"
+                        (contextmenu)="openRowMenu($event, row)">
                       <td>{{ row.addressText }}</td>
                       <td>{{ row.name }}@if (row.hiddenOwn) {<small class="off-tag">hidden</small>}</td>
                       @for (l of languages(); track l) {
@@ -405,6 +407,13 @@ interface ValueRow {
             <button type="button" class="quiet" (click)="settingsOpen = false">Cancel</button>
           </div>
         </form>
+      </div>
+    }
+
+    @if (menu; as menu) {
+      <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
+        <button type="button" (click)="setRowHidden(false)" [disabled]="!menu.entry.hidden">Show</button>
+        <button type="button" (click)="setRowHidden(true)" [disabled]="menu.entry.hidden">Hide</button>
       </div>
     }
   `,
@@ -483,6 +492,8 @@ interface ValueRow {
 
     .text-group { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
     .text-group > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+    .text-group > header .inline-check { display: inline; align-self: baseline; white-space: nowrap; }
+    .text-group > header .inline-check input { margin: 0 0.3rem 0 0; vertical-align: -2px; }
     .text-group h4 { margin: 0; font-size: 0.84rem; }
     .text-group > header small { color: var(--muted); font-size: 0.74rem; }
     .inline-check, .inline-field { display: inline-flex; flex-direction: row; align-items: center; gap: 0.3rem; font-size: 0.78rem; color: var(--ink); }
@@ -534,6 +545,7 @@ export class MetaEditorComponent {
   readonly kindLabels = TEXT_KIND_LABELS;
   readonly lengthKinds = ['label', 'tooltip', 'unit', 'value'];
   readonly fromManufacturer = 0x2000;
+  readonly isExportOff = isExportOff;
 
   private readonly store = inject(ProjectStore);
   private readonly link = inject(MetaLinkService);
@@ -571,6 +583,8 @@ export class MetaEditorComponent {
   filter = '';
   /** Also list the entries that are not shown on the display. */
   showHidden = false;
+  /** Context menu of the entry list (right click): position and entry. */
+  menu: { x: number; y: number; entry: OdEntry } | null = null;
   /** Indexes of the ARRAY/RECORD objects whose sub entries are folded away. */
   collapsed = new Set<number>();
   showIssues = false;
@@ -668,7 +682,7 @@ export class MetaEditorComponent {
         isSub: sub != null,
         isHead: sub == null && isComplex(object),
         hidden,
-        hiddenOwn: isExportOff(entry) || (!sub && object.disabled),
+        hiddenOwn: entry.hidden || (!sub && object.disabled),
         addressText: sub ? `:${addressText.slice(-2)}` : addressText.replace(/:00$/, ''),
         name: entry.name,
         text: displayText(entry, 'label', this.language, this.fallback()),
@@ -840,7 +854,7 @@ export class MetaEditorComponent {
     const meta = this.meta();
     const selected = this.selected;
     const object = meta && selected ? meta.document.objects.find((entry) => entry.index === selected.index) : undefined;
-    const shownHint = 'Shown on the display: its texts are exported to the firmware. Untick to hide the entry here and leave it out of the export.';
+    const shownHint = 'Exported to the firmware (meta.c). Untick to leave the entry out of the export; it stays in the list.';
     if (!object || !selected) {
       return { hidden: false, inherited: false, hint: shownHint, note: '' };
     }
@@ -851,34 +865,51 @@ export class MetaEditorComponent {
       return { hidden: true, inherited: true, hint: note, note };
     }
     if (sub && isExportOff(object)) {
-      const note = `Object ${where} is not shown on the display, so its sub entries are not either. Tick "On display" at the object to change that.`;
+      const note = `Object ${where} is not exported to the firmware, so its sub entries are not either. Tick "Export to firmware (meta.c)" at the object to change that.`;
       return { hidden: true, inherited: true, hint: note, note };
     }
     if (isHidden(object, sub)) {
       return {
         hidden: true,
         inherited: false,
-        hint: 'Not shown on the display. Tick to show it again.',
+        hint: 'Hidden in the list. Show it again with right-click → Show in the object dictionary.',
         note: !sub && isComplex(object)
-          ? 'Not shown on the display: this object and its sub entries are left out of the firmware export. The texts are kept.'
-          : 'Not shown on the display: the entry is left out of the firmware export. The texts are kept.',
+          ? 'This object and its sub entries are hidden in the list.'
+          : 'This entry is hidden in the list.',
       };
     }
     return { hidden: false, inherited: false, hint: shownHint, note: '' };
   }
 
-  /** Shows or hides the selected entry, and the entries selected with it, on the display. */
-  setOnDisplay(on: boolean): void {
+  /** Includes the selected entry (and the entries selected with it) in the firmware export, or leaves them out. */
+  setFirmwareExport(on: boolean): void {
     const entry = this.entry();
     if (!entry) {
       return;
     }
     const targets = [entry, ...this.allRows().filter((row) => this.extra.has(row.key)).map((row) => row.entry)];
     targets.forEach((target) => setExportOff(target, !on));
-    if (!on && !this.showHidden) {
-      this.extra.clear(); // they leave the list
-    }
     this.touch();
+  }
+
+  openRowMenu(event: MouseEvent, row: ListRow): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.menu = { x: event.clientX, y: event.clientY, entry: row.entry };
+  }
+
+  /** Shows or hides the entry of the context menu in the lists. */
+  setRowHidden(hidden: boolean): void {
+    if (this.menu) {
+      setHidden(this.menu.entry, hidden);
+    }
+    this.menu = null;
+    this.touch();
+  }
+
+  @HostListener('document:click')
+  closeMenu(): void {
+    this.menu = null;
   }
 
   setTooltipExport(entry: OdEntry, on: boolean): void {

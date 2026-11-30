@@ -543,6 +543,9 @@ function applyParameter(
       case 'CO_disabled':
         entry.disabled = value === 'true';
         break;
+      case 'CO_hidden':
+        entry.hidden = value === 'true';
+        break;
       case 'CO_countLabel':
         entry.countLabel = value;
         break;
@@ -569,6 +572,10 @@ function applyParameter(
         break;
       case 'CO_textExport':
         entry.textExport = value.split(',').map((kind) => kind.trim()).filter((kind) => kind);
+        // old files: "none" meant not shown on the display; keep such entries hidden
+        if (entry.textExport.includes('none')) {
+          entry.hidden = true;
+        }
         break;
       case 'CO_multiplier':
         entry.multiplier = value;
@@ -664,6 +671,9 @@ function propertyLines(entry: OdEntry, level: number): string[] {
   const properties: [string, string][] = [];
   if (entry.disabled) {
     properties.push(['CO_disabled', 'true']);
+  }
+  if (entry.hidden) {
+    properties.push(['CO_hidden', 'true']);
   }
   if (entry.countLabel) {
     properties.push(['CO_countLabel', entry.countLabel]);

@@ -90,10 +90,11 @@ interface OdViewState {
                     <tr
                       [class.selected]="object.index === selectedIndex || extraSelection.has(object.index)"
                       [class.disabled]="object.disabled"
+                      [class.hidden]="object.hidden"
                       (click)="clickObject($event, group.id, object.index)"
                       (contextmenu)="openObjectMenu($event, object.index, group.id)">
                       <td class="mono">0x{{ hex(object.index) }}</td>
-                      <td>{{ object.name }}</td>
+                      <td>{{ object.name }}@if (object.hidden) {<small class="off-tag">hidden</small>}</td>
                     </tr>
                   }
                 </tbody>
@@ -130,10 +131,11 @@ interface OdViewState {
               @for (row of subRows(); track row.key) {
                 <tr
                   [class.selected]="row.selected"
+                  [class.hidden]="row.hidden"
                   (click)="selectSub(row.subIndex)"
                   (contextmenu)="openSubMenu($event, row.subIndex)">
                   <td class="mono">{{ row.subLabel }}</td>
-                  <td>{{ row.name }}</td>
+                  <td>{{ row.name }}@if (row.hidden) {<small class="off-tag">hidden</small>}</td>
                   <td>{{ row.objectType }}</td>
                   <td>{{ row.dataType }}</td>
                   <td>{{ row.sdo }}</td>
@@ -336,7 +338,6 @@ interface OdViewState {
           <button type="button" (click)="cloneDialog()" [disabled]="selectedIndex == null">Clone...</button>
           <button type="button" (click)="deleteSelected()" [disabled]="selectedIndex == null">Delete...</button>
           <button type="button" (click)="toggleSelected()" [disabled]="selectedIndex == null">Toggle</button>
-          <button type="button" (click)="setMetaAddressDialog()" [disabled]="selectedIndex == null">UI address...</button>
         } @else {
           <button type="button" (click)="addSub()" [disabled]="!canAddSub">Add</button>
           <button type="button" (click)="removeSub(true)" [disabled]="!canRemoveSub">Remove (shift up)</button>
@@ -579,13 +580,13 @@ export class ObjectDictionaryComponent {
     const fallback = fallbackOf(meta);
     const label = displayText(entry, 'label', fallback, fallback);
     if (isHiddenAt(meta, address)) {
-      // a meta entry that is not shown on the display has no texts in the firmware
+      // a hidden meta entry is left out of the lists
       return {
         state: linked ? 'missing' : 'own',
         address: text,
         label,
-        note: 'not on display',
-        title: `${text} is not shown on the display (see "On display" in the tab User Interface): its texts are not exported.`,
+        note: 'hidden',
+        title: `${text} is hidden in the object list (right-click: Show).`,
       };
     }
     return {
@@ -690,36 +691,6 @@ export class ObjectDictionaryComponent {
     this.previewFlash = true;
     // the chip disappears with the click: keep the keyboard focus in the row
     field?.focus();
-  }
-
-  /** Sets the meta address of all selected objects. */
-  async setMetaAddressDialog(): Promise<void> {
-    this.menu = null;
-    if (!(await this.guard())) {
-      return;
-    }
-    const objects = this.selectedObjects();
-    const meta = this.metaDocument();
-    const best = !objects[0]?.metaRef && meta ? suggestMetaAddresses(meta, objects[0], null, 1)[0] : undefined;
-    const value = await this.dialogs.prompt(
-      best
-        ? { text: `UI address for ${objects.length} selected object(s), e.g. 0x1400. Their sub entries use the same sub-index there. Empty: own address.`,
-            footer: `Suggested: ${best.ref} ${best.name} (${this.similarityText(best)})` }
-        : `UI address for ${objects.length} selected object(s), e.g. 0x1400. Their sub entries use the same sub-index there. Empty: own address.`,
-      'UI address',
-      objects[0]?.metaRef || best?.ref || '',
-    );
-    if (value == null) {
-      return;
-    }
-    const text = value.trim();
-    if (text && !parseMetaAddress(text)) {
-      void this.dialogs.warning(`"${text}" is not a UI address. Use e.g. 0x1400 or 0x1400:01.`);
-      return;
-    }
-    objects.forEach((object) => (object.metaRef = text));
-    this.loadDraft();
-    this.changed.emit();
   }
 
   private restoreView(document: DeviceDocument): void {
@@ -851,6 +822,7 @@ export class ObjectDictionaryComponent {
     key: string;
     subIndex: number | null;
     selected: boolean;
+    hidden: boolean;
     subLabel: string;
     name: string;
     objectType: string;
@@ -1279,6 +1251,8 @@ export class ObjectDictionaryComponent {
     this.changed.emit();
   }
 
+
+
   async addSub(): Promise<void> {
     this.menu = null;
     if (!(await this.guard())) {
@@ -1342,6 +1316,7 @@ export class ObjectDictionaryComponent {
     key: string;
     subIndex: number | null;
     selected: boolean;
+    hidden: boolean;
     subLabel: string;
     name: string;
     objectType: string;
@@ -1358,6 +1333,7 @@ export class ObjectDictionaryComponent {
       key: parent ? `sub-${entry.subIndex}` : 'parent',
       subIndex: parent ? entry.subIndex : null,
       selected,
+      hidden: entry.hidden,
       subLabel: parent ? `0x${hex2(entry.subIndex)}` : '',
       name: entry.name,
       objectType: entry.objectType,
