@@ -1,10 +1,11 @@
 name: AI Coding Agent
 
-# Aufruf per Kommentar in einem Issue oder Pull Request (nur Org-Mitglieder/Collaborators):
-#   @claude   -> Claude (Python Claude Agent SDK, Org-Secret CLAUDE_API_KEY, Max-API-Guthaben)
-#   @mistral  -> derselbe Agent mit Mistral Devstral 2 (Org-Secret MISTRAL_API_KEY) ueber einen
-#                LiteLLM-Proxy, der nur innerhalb des Jobs auf 127.0.0.1 laeuft
-# Ausloeser ist ein Kommentar oder ein neues Issue, dessen Titel/Text @claude bzw. @mistral enthaelt.
+# Start per Label am Issue (setzen duerfen nur Personen mit mind. Triage-Rechten):
+#   ai:claude   -> Claude (Python Claude Agent SDK, Org-Secret CLAUDE_API_KEY, Max-API-Guthaben)
+#   ai:mistral  -> derselbe Agent mit Mistral Devstral 2 (Org-Secret MISTRAL_API_KEY) ueber einen
+#                  LiteLLM-Proxy, der nur innerhalb des Jobs auf 127.0.0.1 laeuft
+# Rueckfragen/Nacharbeit per Kommentar @claude bzw. @mistral (nur Org-Mitglieder/Collaborators).
+# Waehrend des Laufs traegt das Issue das Label "in progress", danach "ai:done" bzw. "ai:failed".
 # In einem Issue legt der Agent einen Branch ai/issue-<nr>-... und einen PR an,
 # in einem PR committet er direkt auf den PR-Branch. Ergebnis kommt als Kommentar.
 
@@ -12,7 +13,7 @@ on:
   issue_comment:
     types: [created]
   issues:
-    types: [opened]
+    types: [labeled]
 
 concurrency:
   group: ai-agent-${{ github.event.issue.number }}
@@ -25,9 +26,7 @@ jobs:
         (contains(github.event.comment.body, '@claude') || contains(github.event.comment.body, '@mistral')) &&
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
       (github.event_name == 'issues' &&
-        (contains(format('{0} {1}', github.event.issue.title, github.event.issue.body), '@claude') ||
-         contains(format('{0} {1}', github.event.issue.title, github.event.issue.body), '@mistral')) &&
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association))
+        (github.event.label.name == 'ai:claude' || github.event.label.name == 'ai:mistral'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -35,8 +34,9 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      BACKEND: ${{ contains(github.event_name == 'issues' && format('{0} {1}', github.event.issue.title, github.event.issue.body) || github.event.comment.body, '@mistral') && 'mistral' || 'claude' }}
-      AUTHOR: ${{ github.event_name == 'issues' && github.event.issue.user.login || github.event.comment.user.login }}
+      BACKEND: ${{ ((github.event_name == 'issues' && github.event.label.name == 'ai:mistral') || (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@mistral'))) && 'mistral' || 'claude' }}
+      AUTHOR: ${{ github.event_name == 'issues' && github.event.sender.login || github.event.comment.user.login }}
+      TRIGGER_LABEL: ${{ github.event.label.name }}
       ISSUE_NR: ${{ github.event.issue.number }}
     steps:
       - name: Auftrag bestaetigen
@@ -46,6 +46,8 @@ jobs:
         run: |
           if [ -n "$COMMENT_ID" ]; then url="repos/${{ github.repository }}/issues/comments/$COMMENT_ID/reactions"; else url="repos/${{ github.repository }}/issues/$ISSUE_NR/reactions"; fi
           gh api -X POST "$url" -f content=eyes >/dev/null
+          gh label create "in progress" --color FBCA04 --description "AI-Agent arbeitet daran" --force -R "${{ github.repository }}" >/dev/null
+          gh issue edit "$ISSUE_NR" -R "${{ github.repository }}" --add-label "in progress" >/dev/null
 
       - uses: actions/checkout@v6
         with:
@@ -184,3 +186,17 @@ jobs:
             echo "[Lauf ansehen]($RUN_URL)"
           } > "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE_NR" --body-file "$RUNNER_TEMP/comment.md"
+
+      - name: Labels aktualisieren
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          R="${{ github.repository }}"
+          gh label create "ai:done" --color 0E8A16 --description "AI-Agent fertig" --force -R "$R" >/dev/null
+          gh label create "ai:failed" --color D93F0B --description "AI-Agent mit Fehler" --force -R "$R" >/dev/null
+          args=(--remove-label "in progress")
+          [ -n "$TRIGGER_LABEL" ] && args+=(--remove-label "$TRIGGER_LABEL")
+          if [ "$OUTCOME" = "success" ]; then args+=(--add-label "ai:done"); else args+=(--add-label "ai:failed"); fi
+          gh issue edit "$ISSUE_NR" -R "$R" "${args[@]}" >/dev/null || true
