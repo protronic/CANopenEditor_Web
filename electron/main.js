@@ -5,6 +5,19 @@ const fs = require('fs');
 
 let mainWindow;
 
+// Directory of the last file picked in the custom file browser, so it opens there next time
+let lastFileDirectory = null;
+
+function defaultStartPath() {
+  return lastFileDirectory || app.getPath('home');
+}
+
+function rememberFileDirectory(filePath) {
+  if (filePath) {
+    lastFileDirectory = path.dirname(filePath);
+  }
+}
+
 function getConverterPath() {
   const platform = process.platform;
   let rel;
@@ -220,7 +233,7 @@ async function showImportDialog(format) {
     const xpdPath = await showCustomFileBrowser({
       title: 'Import from XPD file',
       extensions: ['xpd'],
-      startPath: app.getPath('home')
+      startPath: defaultStartPath()
     });
     if (!xpdPath) return;
     mainWindow.webContents.send('load-converted-file', { path: xpdPath });
@@ -234,7 +247,7 @@ async function showImportDialog(format) {
   const filePath = await showCustomFileBrowser({
     title: `Import from ${format.toUpperCase()} file`,
     extensions: extensions,
-    startPath: app.getPath('home')
+    startPath: defaultStartPath()
   });
 
   if (!filePath) {
@@ -294,6 +307,7 @@ function showCustomFileBrowser(options) {
       if (!browserWindow.isDestroyed()) {
         browserWindow.close();
       }
+      rememberFileDirectory(filePath);
       safeResolve(filePath);
     };
 
@@ -354,7 +368,7 @@ async function showExportDialog(format) {
     const xpdPath = await showCustomFileBrowser({
       title: 'Export to XPD file',
       extensions: ['xpd'],
-      startPath: app.getPath('home'),
+      startPath: defaultStartPath(),
       mode: 'save',
       defaultFilename: 'device.xpd'
     });
@@ -388,7 +402,7 @@ async function showExportDialog(format) {
   const targetPath = await showCustomFileBrowser({
     title: `Export to ${format.toUpperCase()} file`,
     extensions: extensions,
-    startPath: app.getPath('home'),
+    startPath: defaultStartPath(),
     mode: 'save',
     defaultFilename: defaultFilename
   });
@@ -678,7 +692,7 @@ ipcMain.handle('open-file-dialog', async (event, options) => {
   return await showCustomFileBrowser({
     title: options.title || 'Open file',
     extensions: extensions,
-    startPath: app.getPath('home'),
+    startPath: defaultStartPath(),
     mode: 'open'
   });
 });
@@ -693,7 +707,7 @@ ipcMain.handle('save-file-dialog', async (event, options) => {
   return await showCustomFileBrowser({
     title: options.title || 'Save file',
     extensions: extensions,
-    startPath: app.getPath('home'),
+    startPath: defaultStartPath(),
     mode: 'save',
     defaultFilename: options.defaultFilename || ('device.' + defaultExt)
   });
