@@ -613,6 +613,8 @@ export class MetaEditorComponent {
   private userSelected = false;
   private wasActive = false;
   private seenMeta: DeviceDocument | null = null;
+  /** Nonce of the last handled request to select an entry. */
+  private handledRequest = 0;
 
   constructor() {
     effect(() => {
@@ -638,6 +640,22 @@ export class MetaEditorComponent {
           this.leave();
         }
         this.wasActive = active;
+      });
+    });
+    // e.g. "Edit" in the menu editor: show exactly this entry, whatever the object dictionary view has selected
+    effect(() => {
+      const request = this.link.metaRequest();
+      const meta = this.meta();
+      const active = this.active();
+      untracked(() => {
+        if (!request || !active || request.nonce === this.handledRequest || request.document !== meta?.document) {
+          return;
+        }
+        this.handledRequest = request.nonce;
+        this.filter = '';
+        this.extra.clear();
+        this.selectAddress(request.address, true);
+        setTimeout(() => this.host.nativeElement.querySelector('.meta-list tr.selected')?.scrollIntoView({ block: 'nearest' }));
       });
     });
   }

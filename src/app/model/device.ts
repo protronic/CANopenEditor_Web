@@ -8,6 +8,8 @@
     (at your option) any later version.
 */
 
+import { MenuStructure, emptyMenu } from './menu';
+
 export type SchemaVersion = '1.0' | '1.1';
 
 export type ObjectTypeName =
@@ -160,6 +162,8 @@ export interface DeviceDocument {
   dynamicChannels: boolean;
   dummy: boolean[];
   textInfo: TextInfo;
+  /** Menu structure of the display; only used and stored in a user interface file (.xui). */
+  menu: MenuStructure;
   objects: OdEntry[];
 }
 
@@ -321,6 +325,7 @@ export function createEmptyDocument(): DeviceDocument {
     dynamicChannels: false,
     dummy: [false, false, false, false, false, false, false],
     textInfo: emptyTextInfo(),
+    menu: emptyMenu(),
     objects: [],
   };
 }

@@ -33,6 +33,8 @@ import {
   hex4,
   sortDocument,
 } from '../model/device';
+import { MenuStructure } from '../model/menu';
+import { isMenuProperty, menuFromProperties, menuToProperties } from './menu';
 
 export class XddFormatError extends Error {
   constructor(message: string) {
@@ -192,6 +194,7 @@ export function writeXdd(document: DeviceDocument, now = new Date()): string {
     '          <q1:characteristicsList>',
     ...characteristicLines('SW library', ['CANopen Editor Web']),
     ...textInfoLines(document.textInfo),
+    ...menuToProperties(document.menu).flatMap(([name, value]) => characteristicLines(name, [value])),
     '          </q1:characteristicsList>',
     '        </q1:capabilities>',
     '      </q1:DeviceFunction>',
@@ -319,6 +322,7 @@ function readDeviceProfile(document: DeviceDocument, body: Element): void {
   document.productId = directText(identity, 'productID');
   document.orderCode = directText(identity, 'orderNumber');
   document.textInfo = readTextInfo(body);
+  document.menu = readMenu(body);
   const productText = child(identity, 'productText');
   if (productText) {
     document.description = directText(productText, 'description') || (productText.textContent ?? '').trim();
@@ -795,6 +799,20 @@ function readTextInfo(body: Element): TextInfo {
     }
   }
   return info;
+}
+
+/** Menu structure of a user interface file, stored as characteristics "CO_menu...", see menu.ts. */
+function readMenu(body: Element): MenuStructure {
+  const properties: [string, string][] = [];
+  for (const characteristic of allElements(body, 'characteristic')) {
+    const nameElement = child(characteristic, 'characteristicName');
+    const name = nameElement ? directText(nameElement, 'label') : '';
+    const content = child(characteristic, 'characteristicContent');
+    if (isMenuProperty(name) && content) {
+      properties.push([name, directText(content, 'label')]);
+    }
+  }
+  return menuFromProperties(properties);
 }
 
 function accessAttribute(entry: OdEntry, parent: OdEntry | null, complex: boolean): string {
