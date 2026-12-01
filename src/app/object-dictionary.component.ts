@@ -196,7 +196,7 @@ interface OdViewState {
               </span>
             }
             <button type="button" class="system standard-size" (click)="openMeta.emit()" [disabled]="!editing()"
-                    title="Edit the texts of this UI address in the tab User Interface">Texts...</button>
+                    title="Edit the texts of this UI address in the tab Localization">Texts...</button>
           </div>
           <datalist id="od-meta-address-options">
             @for (option of metaOptions(); track option.ref) {

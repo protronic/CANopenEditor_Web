@@ -11,7 +11,7 @@ import { ConverterService, LoadConvertedFileEvent, ExportFileEvent } from './ser
 import { Subscription } from 'rxjs';
 import { writeXdd } from './xdd/xdd-codec';
 
-type EditorTab = 'info' | 'od' | 'rx' | 'tx' | 'meta';
+type EditorTab = 'info' | 'od' | 'rx' | 'tx' | 'meta' | 'menu';
 
 type SaveFilePickerWindow = Window & {
   showSaveFilePicker?: (options: {
@@ -80,7 +80,8 @@ type SaveFilePickerWindow = Window & {
                   <button type="button" [class.active]="tab() === 'tx'" (click)="setTab('tx')">TX PDO Mapping</button>
                   <button type="button" [class.active]="tab() === 'rx'" (click)="setTab('rx')">RX PDO Mapping</button>
                 }
-                <button type="button" [class.active]="tab() === 'meta'" (click)="setTab('meta')">User Interface</button>
+                <button type="button" [class.active]="tab() === 'meta'" (click)="setTab('meta')">Localization</button>
+                <button type="button" [class.active]="tab() === 'menu'" (click)="setTab('menu')">Menu Structure</button>
               </div>
               <span class="schema">Opened as XDD {{ device.document.schemaVersion }}. Save writes XDD 1.1</span>
             </div>
@@ -100,6 +101,7 @@ type SaveFilePickerWindow = Window & {
             <div class="pane" [hidden]="tab() !== 'meta'">
               <app-meta-editor [device]="device" [active]="tab() === 'meta'" (showOd)="showOd($event)" />
             </div>
+            <div class="pane" [hidden]="tab() !== 'menu'"></div>
           } @else {
             <section class="empty">
               <h2>Object Dictionary Editor</h2>
@@ -134,7 +136,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     // A meta project only holds display texts: it has no object dictionary or PDO views of its own.
     if (device.document.textInfo.metaProject) {
-      return 'meta';
+      return this.tabs()[device.id] === 'menu' ? 'menu' : 'meta';
     }
     return this.tabs()[device.id] || 'info';
   });
