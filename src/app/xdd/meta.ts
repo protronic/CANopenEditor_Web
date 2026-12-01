@@ -477,6 +477,7 @@ export function metaFileName(odFileName: string): string {
  */
 export function createMetaProject(od: DeviceDocument, options: CreateMetaOptions): DeviceDocument {
   const meta = structuredClone(od);
+  delete meta.menu;
   meta.objects = meta.objects.filter((object) => object.index >= options.fromIndex);
   meta.fileName = metaFileName(options.sourceFileName || od.fileName);
   meta.fileCreationDate = '';

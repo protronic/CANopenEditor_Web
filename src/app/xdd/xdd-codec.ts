@@ -33,6 +33,7 @@ import {
   hex4,
   sortDocument,
 } from '../model/device';
+import { MenuStructure, menuCharacteristics, parseMenuCharacteristics } from './menu';
 
 export class XddFormatError extends Error {
   constructor(message: string) {
@@ -192,6 +193,7 @@ export function writeXdd(document: DeviceDocument, now = new Date()): string {
     '          <q1:characteristicsList>',
     ...characteristicLines('SW library', ['CANopen Editor Web']),
     ...textInfoLines(document.textInfo),
+    ...menuCharacteristics(document.menu).flatMap(([name, content]) => characteristicLines(name, [content])),
     '          </q1:characteristicsList>',
     '        </q1:capabilities>',
     '      </q1:DeviceFunction>',
@@ -319,6 +321,10 @@ function readDeviceProfile(document: DeviceDocument, body: Element): void {
   document.productId = directText(identity, 'productID');
   document.orderCode = directText(identity, 'orderNumber');
   document.textInfo = readTextInfo(body);
+  const menu = readMenu(body);
+  if (menu) {
+    document.menu = menu;
+  }
   const productText = child(identity, 'productText');
   if (productText) {
     document.description = directText(productText, 'description') || (productText.textContent ?? '').trim();
@@ -795,6 +801,20 @@ function readTextInfo(body: Element): TextInfo {
     }
   }
   return info;
+}
+
+/** Menu structure of a user interface, stored as characteristics CO_menu*. */
+function readMenu(body: Element): MenuStructure | undefined {
+  const found: [string, string][] = [];
+  for (const characteristic of allElements(body, 'characteristic')) {
+    const nameElement = child(characteristic, 'characteristicName');
+    const name = nameElement ? directText(nameElement, 'label') : '';
+    const content = child(characteristic, 'characteristicContent');
+    if (name.startsWith('CO_menu') && content) {
+      found.push([name, directText(content, 'label')]);
+    }
+  }
+  return parseMenuCharacteristics(found);
 }
 
 function accessAttribute(entry: OdEntry, parent: OdEntry | null, complex: boolean): string {

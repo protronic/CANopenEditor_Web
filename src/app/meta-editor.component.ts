@@ -613,6 +613,7 @@ export class MetaEditorComponent {
   private userSelected = false;
   private wasActive = false;
   private seenMeta: DeviceDocument | null = null;
+  private seenRequest = 0;
 
   constructor() {
     effect(() => {
@@ -638,6 +639,26 @@ export class MetaEditorComponent {
           this.leave();
         }
         this.wasActive = active;
+      });
+    });
+    // "Edit" in the menu structure: show exactly this entry (after the tab has followed the object dictionary)
+    effect(() => {
+      const request = this.link.metaRequest();
+      const meta = this.meta();
+      if (!request || !this.active() || request.document !== meta?.document || request.nonce === this.seenRequest) {
+        return;
+      }
+      this.seenRequest = request.nonce;
+      untracked(() => {
+        const entry = entryAt(request.document, request.address);
+        const address = entry ? metaEntries(request.document).find(({ object, sub }) => (sub ?? object) === entry)?.address : undefined;
+        if (!address) {
+          return;
+        }
+        this.extra.clear();
+        this.filter = '';
+        this.selectAddress(address, true);
+        setTimeout(() => this.host.nativeElement.querySelector('.meta-list tr.selected')?.scrollIntoView({ block: 'nearest' }));
       });
     });
   }

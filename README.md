@@ -39,8 +39,16 @@ CANopenEditor, where it is called meta project).
   first, followed by all entries with texts. The tag next to the field shows whose texts apply: green for
   the texts of another entry, red if the user interface has no such entry.
 - An open user interface is listed below its object dictionary as *User interface*. A user interface file
-  only has the *Localization* and the (still empty) *Menu Structure* tab; a device file shows all tabs.
+  only has the *Localization* and the *Menu Structure* tab; a device file shows all tabs.
   Save and Close apply to the selected file.
+- The tab **Menu Structure** arranges the entries of the user interface in menus and sub menus for the
+  display: the tree on the left (main menu, *Add submenu* up to *Max. depth*, *Rename*, *Delete*, drag &
+  drop to move), the objects of the selected menu on the right. *Add object…* searches by address, name
+  and text; click or Enter links an entry, the check boxes link several at once. An entry may be linked
+  in several menus; removing it only removes the link. ✎ or a double click shows the entry in
+  *Localization*. Links to entries that no longer exist are marked *dangling*. The menus are saved in the
+  .xui file (characteristics `CO_menu:<id>`, `CO_menuLabel:<id>:<lang>`, `CO_menuMaxDepth`) and are not
+  exported into the firmware.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
   next or previous entry while the cursor stays in the same field, which is quick for translating.
