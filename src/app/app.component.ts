@@ -5,6 +5,7 @@ import { InsertProfileComponent } from './insert-profile.component';
 import { MetaEditorComponent } from './meta-editor.component';
 import { ObjectDictionaryComponent } from './object-dictionary.component';
 import { PdoViewComponent } from './pdo-view.component';
+import { isUiFileName } from './model/device';
 import { DialogService } from './state/dialog.service';
 import { OpenDevice, ProjectStore, SaveFileHandle } from './state/project.store';
 import { ConverterService, LoadConvertedFileEvent, ExportFileEvent } from './services/converter.service';
@@ -43,7 +44,7 @@ type SaveFilePickerWindow = Window & {
           <span style="width: 16px; display: inline-block;"></span>
           <button type="button" class="quiet" (click)="loadExample()">Example</button>
           <button type="button" (click)="profileOpen.set(true)" [disabled]="!store.selected()">Insert Profile</button>
-          <input #picker hidden type="file" accept=".xdd,.xui,application/xml" (change)="openFileFromInput($event)" />
+          <input #picker hidden type="file" multiple accept=".xdd,.xui,application/xml" (change)="openFileFromInput($event)" />
         </div>
       </header>
       }
@@ -317,23 +318,49 @@ export class AppComponent implements OnInit, OnDestroy {
 
   openFileFromInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    if (!file) {
-      return;
+    void this.openPickedFiles(files);
+  }
+
+  /**
+   * Browser: the page cannot look into the folder of a picked file, so "<name>.xui" is opened
+   * along with "<name>.xdd" when both are picked together.
+   */
+  private async openPickedFiles(files: File[]): Promise<void> {
+    for (const file of odFirst(files)) {
+      if (!/\.(xdd|xui)$/i.test(file.name)) {
+        void this.dialogs.error('Only XDD files (and user interface files, .xui) are read. Other formats are not imported or exported.');
+        continue;
+      }
+      let content: string;
+      try {
+        content = await file.text();
+      } catch {
+        void this.dialogs.error('The file could not be read.');
+        continue;
+      }
+      this.openXmlOrUi(file.name, content, null);
     }
-    if (!/\.(xdd|xui)$/i.test(file.name)) {
-      void this.dialogs.error('Only XDD files (and user interface files, .xui) are read. Other formats are not imported or exported.');
-      return;
+  }
+
+  /**
+   * Opens an XDD file. A user interface "<name>.xui" is opened along with the open object dictionary
+   * "<name>.xdd" that has no user interface yet; the object dictionary stays selected.
+   */
+  private openXmlOrUi(fileName: string, content: string, filePath: string | null): void {
+    if (isUiFileName(fileName)) {
+      if (filePath && this.store.devices().some((device) => device.filePath === filePath)) {
+        return; // already opened along with its object dictionary
+      }
+      const name = fileName.replace(/\.[^.]*$/, '').toLowerCase();
+      const od = this.store.devices().find((device) => !this.store.isUi(device) && !this.store.metaOf(device)
+        && device.fileName.replace(/\.[^.]*$/, '').toLowerCase() === name);
+      if (od && this.store.openMetaXml(od.id, fileName, content, filePath) === null) {
+        return;
+      }
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.store.openXml(file.name, String(reader.result ?? ''));
-    };
-    reader.onerror = () => {
-      void this.dialogs.error('The file could not be read.');
-    };
-    reader.readAsText(file);
+    this.store.openXml(fileName, content, filePath);
   }
 
   private async loadFileFromPath(filePath: string): Promise<void> {
@@ -353,7 +380,8 @@ export class AppComponent implements OnInit, OnDestroy {
   /** Opens the user interface "<name>.xui" (or an old "<name>_meta.xdd") next to an opened object dictionary. */
   private async openMetaNextTo(filePath: string): Promise<void> {
     const od = this.store.selected();
-    if (!od || od.document.textInfo.metaProject || this.store.metaOf(od)) {
+    // od.filePath differs when the file could not be opened
+    if (!od || od.filePath !== filePath || od.document.textInfo.metaProject || this.store.metaOf(od)) {
       return;
     }
     for (const suffix of ['.xui', '_meta.xdd']) {
@@ -502,7 +530,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private async onDropFiles(event: DragEvent): Promise<void> {
-    const files = Array.from(event.dataTransfer?.files ?? []);
+    // object dictionaries first, so a user interface dropped with its object dictionary is opened along with it
+    const files = odFirst(Array.from(event.dataTransfer?.files ?? []));
     for (const file of files) {
       await this.importDroppedFile(file);
     }
@@ -523,7 +552,10 @@ export class AppComponent implements OnInit, OnDestroy {
         }
       }
       // Dropped from disk: keep path so Save writes back directly
-      this.store.openXml(file.name, content, filePath);
+      this.openXmlOrUi(file.name, content, filePath);
+      if (filePath) {
+        await this.openMetaNextTo(filePath);
+      }
       return;
     }
 
@@ -586,4 +618,9 @@ export class AppComponent implements OnInit, OnDestroy {
       // the example works without display texts
     }
   }
+}
+
+/** Object dictionaries before user interface files (.xui). */
+function odFirst(files: File[]): File[] {
+  return [...files].sort((a, b) => Number(isUiFileName(a.name)) - Number(isUiFileName(b.name)));
 }
