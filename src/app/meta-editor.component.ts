@@ -613,11 +613,13 @@ export class MetaEditorComponent {
   private userSelected = false;
   private wasActive = false;
   private seenMeta: DeviceDocument | null = null;
+  private seenRequest = 0;
 
   constructor() {
     effect(() => {
       const active = this.active();
       const meta = this.meta();
+      const request = this.link.metaRequest();
       untracked(() => {
         if (meta?.document !== this.seenMeta) {
           this.seenMeta = meta?.document ?? null;
@@ -638,6 +640,12 @@ export class MetaEditorComponent {
           this.leave();
         }
         this.wasActive = active;
+        // asked to show an entry (e.g. "Edit" in the menu structure): it wins over the object dictionary selection
+        if (active && meta && request && request.document === meta.document && request.nonce !== this.seenRequest) {
+          this.seenRequest = request.nonce;
+          this.extra.clear();
+          this.selectAddress({ index: request.index, sub: request.subIndex }, true);
+        }
       });
     });
   }

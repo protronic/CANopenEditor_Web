@@ -19,6 +19,8 @@ export class MetaLinkService {
   readonly selectionRevision = signal(0);
   /** Request to the OD view to select an entry of the document. */
   readonly odRequest = signal<{ document: DeviceDocument; index: number; subIndex: number | null; nonce: number } | null>(null);
+  /** Request to the meta editor to select an entry of the meta project (e.g. from the menu structure). */
+  readonly metaRequest = signal<{ document: DeviceDocument; index: number; subIndex: number | null; nonce: number } | null>(null);
   private nonce = 0;
 
   setOdSelection(document: DeviceDocument, selection: OdSelection): void {
@@ -37,5 +39,10 @@ export class MetaLinkService {
   requestOdSelection(document: DeviceDocument, index: number, subIndex: number | null): void {
     this.nonce += 1;
     this.odRequest.set({ document, index, subIndex, nonce: this.nonce });
+  }
+
+  requestMetaSelection(document: DeviceDocument, index: number, subIndex: number | null): void {
+    this.nonce += 1;
+    this.metaRequest.set({ document, index, subIndex, nonce: this.nonce });
   }
 }

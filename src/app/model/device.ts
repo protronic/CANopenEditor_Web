@@ -8,6 +8,8 @@
     (at your option) any later version.
 */
 
+import type { MenuStructure } from '../xdd/menu';
+
 export type SchemaVersion = '1.0' | '1.1';
 
 export type ObjectTypeName =
@@ -160,6 +162,8 @@ export interface DeviceDocument {
   dynamicChannels: boolean;
   dummy: boolean[];
   textInfo: TextInfo;
+  /** Menu structure of a user interface (meta project), see xdd/menu.ts; stored as CO_menu* characteristics. */
+  menu?: MenuStructure;
   objects: OdEntry[];
 }
 
