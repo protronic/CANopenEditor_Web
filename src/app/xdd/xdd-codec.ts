@@ -34,6 +34,8 @@ import {
   sortDocument,
 } from '../model/device';
 
+import { menuProperties, readMenuProperties } from './menu';
+
 export class XddFormatError extends Error {
   constructor(message: string) {
     super(message);
@@ -147,6 +149,10 @@ export function parseXdd(xml: string): DeviceDocument {
   }
 
   sortDocument(document);
+  const menu = readMenuProperties(characteristics(parsed), document);
+  if (menu) {
+    document.menu = menu;
+  }
   if (!document.productName) {
     document.productName = 'Unnamed';
   }
@@ -192,6 +198,7 @@ export function writeXdd(document: DeviceDocument, now = new Date()): string {
     '          <q1:characteristicsList>',
     ...characteristicLines('SW library', ['CANopen Editor Web']),
     ...textInfoLines(document.textInfo),
+    ...menuProperties(document.menu, document).flatMap(([name, value]) => characteristicLines(name, [value])),
     '          </q1:characteristicsList>',
     '        </q1:capabilities>',
     '      </q1:DeviceFunction>',
@@ -759,6 +766,19 @@ function textInfoLines(info: TextInfo): string[] {
     lines.push(...characteristicLines('CO_textMaxLength', lengths.map((kind) => `${kind}=${info.maxLength[kind]}`)));
   }
   return lines;
+}
+
+/** Characteristics with one content as (name, value), e.g. the menu structure (CO_menu*). */
+function characteristics(root: Document): [string, string][] {
+  const result: [string, string][] = [];
+  for (const characteristic of allElements(root, 'characteristic')) {
+    const nameElement = child(characteristic, 'characteristicName');
+    const content = child(characteristic, 'characteristicContent');
+    if (nameElement && content) {
+      result.push([directText(nameElement, 'label'), directText(content, 'label')]);
+    }
+  }
+  return result;
 }
 
 function readTextInfo(body: Element): TextInfo {

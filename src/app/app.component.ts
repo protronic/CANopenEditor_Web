@@ -2,6 +2,7 @@ import { Component, computed, signal, OnInit, OnDestroy, effect, HostListener } 
 import { DeviceInfoComponent } from './device-info.component';
 import { DialogHostComponent } from './dialog-host.component';
 import { InsertProfileComponent } from './insert-profile.component';
+import { MenuEditorComponent } from './menu-editor.component';
 import { MetaEditorComponent } from './meta-editor.component';
 import { ObjectDictionaryComponent } from './object-dictionary.component';
 import { PdoViewComponent } from './pdo-view.component';
@@ -24,7 +25,7 @@ type SaveFilePickerWindow = Window & {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [DialogHostComponent, DeviceInfoComponent, InsertProfileComponent, MetaEditorComponent, ObjectDictionaryComponent, PdoViewComponent],
+  imports: [DialogHostComponent, DeviceInfoComponent, InsertProfileComponent, MenuEditorComponent, MetaEditorComponent, ObjectDictionaryComponent, PdoViewComponent],
   template: `
     <div class="shell">
       @if (!converter.isElectron) {
@@ -102,7 +103,9 @@ type SaveFilePickerWindow = Window & {
             <div class="pane" [hidden]="tab() !== 'meta'">
               <app-meta-editor [device]="device" [active]="tab() === 'meta'" (showOd)="showOd($event)" />
             </div>
-            <div class="pane" [hidden]="tab() !== 'menu'"></div>
+            <div class="pane" [hidden]="tab() !== 'menu'">
+              <app-menu-editor [device]="device" (showMeta)="setTab('meta')" />
+            </div>
           } @else {
             <section class="empty">
               <h2>Object Dictionary Editor</h2>
@@ -508,6 +511,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   @HostListener('window:dragover', ['$event'])
   onDragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) {
+      return; // a drag inside the page (e.g. rows of the menu editor), not a file
+    }
     event.preventDefault();
     if (event.dataTransfer) {
       event.dataTransfer.dropEffect = 'copy';

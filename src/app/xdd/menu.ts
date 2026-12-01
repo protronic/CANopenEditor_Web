@@ -1,0 +1,326 @@
+/*
+    CANopen Editor Web
+    Copyright (C) 2026
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+*/
+
+/**
+ * Menu structure of the display: menus and submenus that link entries of the user interface (meta project).
+ * The menus only refer to the entries by their UI address; the entries themselves stay in the meta project.
+ * The structure is stored in the user interface file as CO_menu* properties and is not exported into firmware.
+ */
+
+import type { DeviceDocument } from '../model/device';
+import { MetaAddress, entryAt, formatMetaAddress, isComplex, parseMetaAddress, sameAddress } from './meta';
+
+export const MENU_ROOT_ID = '0';
+export const MENU_ROOT_LABEL = 'Mainmenu';
+/** Default number of submenu levels below the main menu. */
+export const DEFAULT_MENU_DEPTH = 3;
+
+const MENU_PROPERTY_PREFIX = 'CO_menu:';
+const MENU_LABEL_PROPERTY_PREFIX = 'CO_menuLabel:';
+const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
+
+export interface MenuNode {
+  id: string;
+  /** Null for the main menu. */
+  parentId: string | null;
+  /** Technical label by level, e.g. "Menu 1.2"; assigned automatically. */
+  label: string;
+  /** Display label per language. */
+  labels: Record<string, string>;
+  children: MenuNode[];
+  /** Linked entries of the user interface in display order; an entry may be linked in several menus. */
+  items: MetaAddress[];
+}
+
+export interface MenuTree {
+  /** The main menu: always there, cannot be deleted or moved. */
+  root: MenuNode;
+  /** Maximum number of submenu levels below the main menu. */
+  maxDepth: number;
+}
+
+export function createMenuTree(): MenuTree {
+  return {
+    root: { id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [] },
+    maxDepth: DEFAULT_MENU_DEPTH,
+  };
+}
+
+/** True if the tree holds nothing worth saving: only an empty main menu and the default depth. */
+export function isMenuEmpty(tree: MenuTree): boolean {
+  const root = tree.root;
+  return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
+    && tree.maxDepth === DEFAULT_MENU_DEPTH;
+}
+
+/** All menus, parents before their children, with their level (main menu: 0). */
+export function menuNodes(tree: MenuTree): { node: MenuNode; depth: number }[] {
+  const result: { node: MenuNode; depth: number }[] = [];
+  const walk = (node: MenuNode, depth: number) => {
+    result.push({ node, depth });
+    for (const child of node.children) {
+      walk(child, depth + 1);
+    }
+  };
+  walk(tree.root, 0);
+  return result;
+}
+
+export function findMenu(tree: MenuTree, id: string): MenuNode | null {
+  return menuNodes(tree).find((entry) => entry.node.id === id)?.node ?? null;
+}
+
+/** Level of a menu (main menu: 0); -1 if there is no such menu. */
+export function menuDepth(tree: MenuTree, id: string): number {
+  return menuNodes(tree).find((entry) => entry.node.id === id)?.depth ?? -1;
+}
+
+/** Number of submenu levels below a menu. */
+function menuHeight(node: MenuNode): number {
+  return node.children.reduce((height, child) => Math.max(height, menuHeight(child) + 1), 0);
+}
+
+export function canAddSubmenu(tree: MenuTree, parentId: string): boolean {
+  const depth = menuDepth(tree, parentId);
+  return depth >= 0 && depth < tree.maxDepth;
+}
+
+/** Technical label of the next submenu: parent label + "." + (highest number among the submenus + 1). */
+function nextLabel(parent: MenuNode): string {
+  let max = 0;
+  for (const child of parent.children) {
+    max = Math.max(max, Number(/(\d+)$/.exec(child.label)?.[1] ?? 0));
+  }
+  return parent.parentId == null ? `Menu ${max + 1}` : `${parent.label}.${max + 1}`;
+}
+
+/** Adds a submenu at the end of a menu; null if the menu does not exist or the maximum depth is reached. */
+export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
+  const parent = findMenu(tree, parentId);
+  if (!parent || !canAddSubmenu(tree, parentId)) {
+    return null;
+  }
+  const ids = menuNodes(tree).map((entry) => Number(entry.node.id)).filter((id) => Number.isInteger(id));
+  const node: MenuNode = {
+    id: String(Math.max(0, ...ids) + 1),
+    parentId,
+    label: nextLabel(parent),
+    labels: {},
+    children: [],
+    items: [],
+  };
+  parent.children.push(node);
+  return node;
+}
+
+/** Removes a menu with its submenus and their links; the main menu stays. The labels of the others are kept. */
+export function removeMenu(tree: MenuTree, id: string): boolean {
+  const node = findMenu(tree, id);
+  const parent = node?.parentId != null ? findMenu(tree, node.parentId) : null;
+  if (!node || !parent) {
+    return false;
+  }
+  parent.children = parent.children.filter((child) => child !== node);
+  return true;
+}
+
+/** True if a menu can become a submenu of the target: not the main menu, not into itself, within the maximum depth. */
+export function canMoveMenu(tree: MenuTree, id: string, targetId: string): boolean {
+  const node = findMenu(tree, id);
+  const target = findMenu(tree, targetId);
+  if (!node || !target || node.parentId == null || node.parentId === targetId) {
+    return false;
+  }
+  if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
+    return false;
+  }
+  return menuDepth(tree, targetId) + 1 + menuHeight(node) <= tree.maxDepth;
+}
+
+/** Moves a menu with its submenus to the end of the target menu; the labels of the moved menus are assigned anew. */
+export function moveMenu(tree: MenuTree, id: string, targetId: string): boolean {
+  if (!canMoveMenu(tree, id, targetId)) {
+    return false;
+  }
+  const node = findMenu(tree, id)!;
+  const target = findMenu(tree, targetId)!;
+  const parent = findMenu(tree, node.parentId!)!;
+  parent.children = parent.children.filter((child) => child !== node);
+  node.parentId = target.id;
+  node.label = nextLabel(target);
+  target.children.push(node);
+  relabelChildren(node);
+  return true;
+}
+
+function relabelChildren(node: MenuNode): void {
+  node.children.forEach((child, position) => {
+    child.label = `${node.label}.${position + 1}`;
+    relabelChildren(child);
+  });
+}
+
+/** Links entries at the end of a menu; entries already linked in this menu are skipped. Returns the number added. */
+export function addMenuItems(node: MenuNode, addresses: MetaAddress[]): number {
+  let added = 0;
+  for (const address of addresses) {
+    if (!node.items.some((item) => sameAddress(item, address))) {
+      node.items.push({ index: address.index, sub: address.sub });
+      added++;
+    }
+  }
+  return added;
+}
+
+/** Removes the link at a position of a menu; the entry itself and its links in other menus stay. */
+export function removeMenuItem(node: MenuNode, position: number): boolean {
+  if (position < 0 || position >= node.items.length) {
+    return false;
+  }
+  node.items.splice(position, 1);
+  return true;
+}
+
+/** Moves a linked entry within its menu, so that it ends up at position `to` of the new order. */
+export function moveMenuItem(node: MenuNode, from: number, to: number): boolean {
+  const last = node.items.length - 1;
+  if (from < 0 || from > last || to < 0 || to > last || from === to) {
+    return false;
+  }
+  const [item] = node.items.splice(from, 1);
+  node.items.splice(to, 0, item);
+  return true;
+}
+
+/** True if a linked address has no entry in the user interface (any more). */
+export function isDangling(meta: DeviceDocument, address: MetaAddress): boolean {
+  return !entryAt(meta, address);
+}
+
+// ---------------------------------------------------------------------------------------------
+// persistence: properties of the user interface file
+
+/** UI address as stored: a VAR is written without sub-index ("0x2000"), a sub entry with it ("0x2000:01"). */
+function itemRef(meta: DeviceDocument, address: MetaAddress): string {
+  const object = meta.objects.find((entry) => entry.index === address.index);
+  const isVar = address.sub === 0 && !!object && !isComplex(object);
+  return formatMetaAddress(isVar ? { index: address.index, sub: null } : address);
+}
+
+/** A stored address without sub-index that points to a VAR means its sub 0. */
+function itemAddress(meta: DeviceDocument, address: MetaAddress): MetaAddress {
+  const object = meta.objects.find((entry) => entry.index === address.index);
+  return address.sub == null && object && !isComplex(object) ? { index: address.index, sub: 0 } : address;
+}
+
+/**
+ * The menu structure as properties (name, value) of the user interface file:
+ * "CO_menu:<id>" holds a menu as JSON (parentId, label, items as UI addresses), the order of the properties is
+ * the order of the submenus; "CO_menuLabel:<id>:<language>" holds a display label.
+ */
+export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument): [string, string][] {
+  if (!tree || isMenuEmpty(tree)) {
+    return [];
+  }
+  const properties: [string, string][] = [[MENU_DEPTH_PROPERTY, String(tree.maxDepth)]];
+  for (const { node } of menuNodes(tree)) {
+    const value = { parentId: node.parentId, label: node.label, items: node.items.map((item) => itemRef(meta, item)) };
+    properties.push([MENU_PROPERTY_PREFIX + node.id, JSON.stringify(value)]);
+    for (const language of Object.keys(node.labels).sort()) {
+      if (node.labels[language]) {
+        properties.push([`${MENU_LABEL_PROPERTY_PREFIX}${node.id}:${language}`, node.labels[language]]);
+      }
+    }
+  }
+  return properties;
+}
+
+/**
+ * Reads the menu structure from the properties of a user interface file; undefined if there is none.
+ * Menus without a known parent (or in a cycle) are put below the main menu; invalid items are left out.
+ */
+export function readMenuProperties(properties: [string, string][], meta: DeviceDocument): MenuTree | undefined {
+  const tree = createMenuTree();
+  const nodes = new Map<string, MenuNode>([[MENU_ROOT_ID, tree.root]]);
+  let found = false;
+  for (const [name, value] of properties) {
+    if (name === MENU_DEPTH_PROPERTY) {
+      const depth = Number(value);
+      if (Number.isInteger(depth) && depth >= 1) {
+        tree.maxDepth = depth;
+        found = true;
+      }
+      continue;
+    }
+    if (!name.startsWith(MENU_PROPERTY_PREFIX)) {
+      continue;
+    }
+    const id = name.slice(MENU_PROPERTY_PREFIX.length);
+    let data: { parentId?: unknown; label?: unknown; items?: unknown };
+    try {
+      data = JSON.parse(value) ?? {};
+    } catch {
+      continue;
+    }
+    if (!id || typeof data !== 'object' || (id !== MENU_ROOT_ID && nodes.has(id))) {
+      continue;
+    }
+    found = true;
+    const items = (Array.isArray(data.items) ? data.items : [])
+      .map((item) => (typeof item === 'string' ? parseMetaAddress(item) : null))
+      .filter((item): item is MetaAddress => item != null)
+      .map((item) => itemAddress(meta, item));
+    if (id === MENU_ROOT_ID) {
+      tree.root.items = items;
+      continue;
+    }
+    nodes.set(id, {
+      id,
+      parentId: typeof data.parentId === 'string' ? data.parentId : MENU_ROOT_ID,
+      label: typeof data.label === 'string' ? data.label : '',
+      labels: {},
+      children: [],
+      items,
+    });
+  }
+  if (!found) {
+    return undefined;
+  }
+  for (const [name, value] of properties) {
+    if (!name.startsWith(MENU_LABEL_PROPERTY_PREFIX) || !value) {
+      continue;
+    }
+    const rest = name.slice(MENU_LABEL_PROPERTY_PREFIX.length);
+    const pos = rest.lastIndexOf(':');
+    const node = pos > 0 ? nodes.get(rest.slice(0, pos)) : undefined;
+    if (node && pos < rest.length - 1) {
+      node.labels[rest.slice(pos + 1)] = value;
+    }
+  }
+  for (const node of nodes.values()) {
+    if (node === tree.root) {
+      continue;
+    }
+    // a menu below itself (cycle) or below an unknown menu goes below the main menu
+    let ancestor = nodes.get(node.parentId ?? '');
+    for (let steps = 0; ancestor && ancestor !== tree.root && steps <= nodes.size; steps++) {
+      ancestor = ancestor === node ? undefined : nodes.get(ancestor.parentId ?? '');
+    }
+    if (ancestor !== tree.root) {
+      node.parentId = MENU_ROOT_ID;
+    }
+    const parent = nodes.get(node.parentId!)!;
+    parent.children.push(node);
+    if (!node.label) {
+      node.label = nextLabel(parent);
+    }
+  }
+  return tree;
+}
