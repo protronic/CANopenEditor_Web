@@ -11,7 +11,8 @@
 /**
  * Menu structure of the display: menus and submenus that link entries of the user interface (meta project).
  * The menus only refer to the entries by their UI address; the entries themselves stay in the meta project.
- * The structure is stored in the user interface file as CO_menu* properties and is not exported into firmware.
+ * The structure is stored in the user interface file as CO_menu* properties; EDSSharp (protronic-v4.2.3.14 or
+ * newer) exports it into firmware (meta.c / meta.h).
  */
 
 import type { DeviceDocument } from '../model/device';

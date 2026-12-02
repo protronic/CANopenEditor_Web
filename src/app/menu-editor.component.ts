@@ -70,7 +70,8 @@ const MATCH_LIMIT = 100;
 
 /**
  * Menu structure of the display: assigns entries of the user interface (Localization tab) to menus and submenus.
- * The menus only link the entries; they are stored in the user interface file and not exported into firmware.
+ * The menus only link the entries; they are stored in the user interface file and exported into firmware
+ * (meta.c / meta.h) by EDSSharp.
  */
 @Component({
   selector: 'app-menu-editor',

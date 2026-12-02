@@ -1,23 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry, ensureXddName, findObject, isUiFileName } from '../model/device';
 import {
+  accessLevel,
   checkMeta,
   createMetaProject,
   entryAt,
   formatMetaAddress,
+  hasWriteAccess,
   isExportOff,
   isHidden,
   isHiddenAt,
+  isValidAccessLevel,
   metaAddressIn,
   metaEntries,
   nameSimilarity,
+  ownAccessLevel,
   parseMetaAddress,
   parseValue,
   removeMetaEntry,
   resolveMetaAddress,
+  setAccessLevel,
   setExportOff,
   setHidden,
   setValueTexts,
+  storedAccessLevel,
   suggestMetaAddresses,
   syncWithOd,
   usedBy,
@@ -560,3 +566,147 @@ describe('meta address suggestions', () => {
   });
 });
 
+describe('access levels', () => {
+  const options = { fromIndex: 0x2000, languages: ['de', 'en'], fallbackLanguage: 'de', sourceLanguage: 'de', sourceFileName: 'device.xdd' };
+
+  /** The libEDSsharp file with levels: properties after CO_multiplier, read before write. */
+  const WITH_LEVELS = LIBEDSSHARP_XDD
+    .replace('<q1:property name="CO_multiplier" value="0.1" />',
+      '<q1:property name="CO_multiplier" value="0.1" />\n            <q1:property name="CO_accessRead" value="1" />\n            <q1:property name="CO_accessWrite" value="2" />')
+    .replace('<q1:property name="CO_metaRef" value="0x2111" />',
+      '<q1:property name="CO_metaRef" value="0x2111" />\n            <q1:property name="CO_accessWrite" value="1" />')
+    .replace('<q1:property name="CO_metaRef" value="0x2110:01" />',
+      '<q1:property name="CO_metaRef" value="0x2110:01" />\n            <q1:property name="CO_accessRead" value="0" />');
+
+  it('reads the levels written by libEDSsharp and writes them back the same way', () => {
+    expect(WITH_LEVELS).toContain('CO_accessRead" value="0"');
+    const document = parseXdd(WITH_LEVELS);
+    const temp = findObject(document, 0x2100)!;
+    expect([temp.accessRead, temp.accessWrite]).toEqual(['1', '2']);
+    const inputs = findObject(document, 0x2110)!;
+    expect([inputs.accessRead, inputs.accessWrite]).toEqual(['', '1']);
+    const input1 = inputs.subObjects.find((sub) => sub.subIndex === 1)!;
+    expect([input1.accessRead, input1.accessWrite]).toEqual(['0', '']);
+
+    const xml = writeXdd(document);
+    for (const uid of ['UID_OBJ_2100', 'UID_OBJ_2110', 'UID_SUB_211000', 'UID_SUB_211001']) {
+      expect(propertyLines(xml, uid)).toEqual(propertyLines(WITH_LEVELS, uid));
+    }
+    expect(propertyLines(xml, 'UID_OBJ_2100').slice(-3)).toEqual([
+      '<q1:property name="CO_multiplier" value="0.1" />',
+      '<q1:property name="CO_accessRead" value="1" />',
+      '<q1:property name="CO_accessWrite" value="2" />',
+    ]);
+  });
+
+  it('writes nothing for entries without a level', () => {
+    const xml = writeXdd(parseXdd(LIBEDSSHARP_XDD));
+    expect(xml).not.toContain('CO_access');
+    const temp = findObject(parseXdd(LIBEDSSHARP_XDD), 0x2100)!;
+    expect([temp.accessRead, temp.accessWrite]).toEqual(['', '']);
+  });
+
+  it('keeps a value that is not a level and reports it', () => {
+    const document = parseXdd(WITH_LEVELS.replace('name="CO_accessRead" value="1"', 'name="CO_accessRead" value="7"'));
+    const temp = findObject(document, 0x2100)!;
+    expect(temp.accessRead).toBe('7');
+    expect(writeXdd(document)).toContain('name="CO_accessRead" value="7"');
+    expect(isValidAccessLevel('7')).toBe(false);
+    expect(isValidAccessLevel('')).toBe(true);
+    expect(isValidAccessLevel(' 2 ')).toBe(true);
+    expect(ownAccessLevel(temp, 'read')).toBeNull();
+    expect(accessLevel(temp, null, 'read')).toBe(0); // treated as not set
+    expect(accessLevel(temp, null, 'write')).toBe(2);
+    const issues = checkMeta(document, null).map((issue) => `${issue.kind} ${issue.message}`);
+    expect(issues).toContain('invalid 0x2100:00: read level "7" is not 0, 1 or 2');
+  });
+
+  it('uses the own level, else the one of the object, else 0', () => {
+    const meta = createMetaProject(od(), options);
+    const temp = findObject(meta, 0x2100)!;
+    const inputs = findObject(meta, 0x2110)!;
+    const [, input1, input2] = inputs.subObjects;
+    expect([accessLevel(temp, null, 'read'), accessLevel(temp, null, 'write')]).toEqual([0, 0]);
+    expect(storedAccessLevel(inputs, input1, 'read')).toBeNull();
+
+    setAccessLevel(inputs, 'read', '1');
+    setAccessLevel(inputs, 'write', '2');
+    expect([accessLevel(inputs, null, 'read'), accessLevel(inputs, null, 'write')]).toEqual([1, 2]);
+    expect([accessLevel(inputs, input1, 'read'), accessLevel(inputs, input1, 'write')]).toEqual([1, 2]); // from the object
+
+    setAccessLevel(input2, 'read', '0'); // an explicit 0 overrides the object
+    setAccessLevel(input2, 'write', '1');
+    expect([accessLevel(inputs, input2, 'read'), accessLevel(inputs, input2, 'write')]).toEqual([0, 1]);
+    expect(storedAccessLevel(inputs, input2, 'read')).toBe(0);
+    expect([accessLevel(inputs, input1, 'read'), accessLevel(inputs, input1, 'write')]).toEqual([1, 2]);
+
+    setAccessLevel(input2, 'read', '');
+    expect(accessLevel(inputs, input2, 'read')).toBe(1);
+    // a VAR has no object to take a level from
+    expect(storedAccessLevel(temp, null, 'write')).toBeNull();
+  });
+
+  it('needs at least the read level to write', () => {
+    const meta = createMetaProject(od(), options);
+    const temp = findObject(meta, 0x2100)!;
+    setAccessLevel(temp, 'read', '2');
+    expect(accessLevel(temp, null, 'write')).toBe(2); // not set: follows the read level
+    setAccessLevel(temp, 'write', '1');
+    expect(accessLevel(temp, null, 'write')).toBe(2);
+    setAccessLevel(temp, 'read', '0');
+    expect(accessLevel(temp, null, 'write')).toBe(1);
+
+    // a sub entry with a read level of its own and the write level of its object
+    const inputs = findObject(meta, 0x2110)!;
+    const input1 = inputs.subObjects[1];
+    setAccessLevel(inputs, 'write', '1');
+    setAccessLevel(input1, 'read', '2');
+    expect([accessLevel(inputs, input1, 'read'), accessLevel(inputs, input1, 'write')]).toEqual([2, 2]);
+  });
+
+  it('reports only an explicit write level below the read level', () => {
+    const meta = createMetaProject(od(), options);
+    const temp = findObject(meta, 0x2100)!;
+    const inputs = findObject(meta, 0x2110)!;
+    const [, input1, input2] = inputs.subObjects;
+    const found = (): string[] => checkMeta(meta, null).filter((issue) => issue.message.includes('level')).map((issue) => `${issue.kind} ${issue.message}`);
+
+    setAccessLevel(temp, 'read', '2'); // write not set: follows silently
+    setAccessLevel(inputs, 'read', '1');
+    setAccessLevel(input1, 'read', '2');
+    expect(found()).toEqual([]);
+
+    setAccessLevel(temp, 'write', '1');
+    expect(found()).toEqual(['invalid 0x2100:00: write level 1 is below the read level 2; the read level applies']);
+    setAccessLevel(temp, 'write', '2');
+    expect(found()).toEqual([]);
+
+    // the read level may come from the object, the write level has to be the entry's own
+    setAccessLevel(input2, 'write', '0');
+    expect(found()).toEqual(['invalid 0x2110:02: write level 0 is below the read level 1; the read level applies']);
+    setAccessLevel(input2, 'write', '');
+    setAccessLevel(inputs, 'write', '0'); // explicit at the object: reported there, not at every sub entry
+    expect(found()).toEqual(['invalid 0x2110: write level 0 is below the read level 1; the read level applies']);
+  });
+
+  it('starts entries added by a sync without levels', () => {
+    const source = od();
+    const meta = createMetaProject(source, options);
+    const added = createEntry({ index: 0x2200, name: 'New value', accessRead: '2', accessWrite: '2' });
+    source.objects.push(added);
+    const newSub = createEntry({ index: 0x2110, subIndex: 3, name: 'Input 3', accessRead: '1' });
+    findObject(source, 0x2110)!.subObjects.push(newSub);
+    setAccessLevel(findObject(meta, 0x2100)!, 'read', '1');
+    syncWithOd(meta, source, 0x2000, 'de');
+    expect([findObject(meta, 0x2200)!.accessRead, findObject(meta, 0x2200)!.accessWrite]).toEqual(['', '']);
+    expect(findObject(meta, 0x2110)!.subObjects.find((sub) => sub.subIndex === 3)!.accessRead).toBe('');
+    expect(findObject(meta, 0x2100)!.accessRead).toBe('1'); // kept
+  });
+
+  it('knows which entries can be written', () => {
+    expect(hasWriteAccess(createEntry({ index: 0x2100, name: 'a', access: 'readWrite' }))).toBe(true);
+    expect(hasWriteAccess(createEntry({ index: 0x2100, name: 'a', access: 'write' }))).toBe(true);
+    expect(hasWriteAccess(createEntry({ index: 0x2100, name: 'a', access: 'read' }))).toBe(false);
+    expect(hasWriteAccess(createEntry({ index: 0x2100, name: 'a', access: 'const' }))).toBe(false);
+  });
+});

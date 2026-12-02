@@ -322,6 +322,61 @@ export function isValidMultiplier(text: string): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------
+// access levels
+
+/**
+ * Access levels of a display or web page: the level a user needs to see an entry (CO_accessRead) or to change
+ * its value (CO_accessWrite). 0: everyone, 2: highest; a user with level n may do what the levels up to n allow.
+ */
+export const ACCESS_LEVELS = [0, 1, 2] as const;
+
+export type AccessKind = 'read' | 'write';
+
+function accessText(entry: OdEntry, kind: AccessKind): string {
+  return kind === 'read' ? entry.accessRead : entry.accessWrite;
+}
+
+/** True if the text is a level or empty (not set). */
+export function isValidAccessLevel(text: string): boolean {
+  return text === '' || /^\s*[0-2]\s*$/.test(text);
+}
+
+/** Level set at the entry itself; null if none is set or the value is not a level. */
+export function ownAccessLevel(entry: OdEntry, kind: AccessKind): number | null {
+  const text = accessText(entry, kind);
+  return text !== '' && isValidAccessLevel(text) ? Number(text) : null;
+}
+
+/** Level set for an entry: its own, else for a sub entry the one of its object; null if neither sets one. */
+export function storedAccessLevel(object: OdEntry, sub: OdEntry | null, kind: AccessKind): number | null {
+  return (sub ? ownAccessLevel(sub, kind) : null) ?? ownAccessLevel(object, kind);
+}
+
+/**
+ * Effective level of an object (sub null) or of one of its sub entries: the own value, else for a sub entry the
+ * value of its object, else 0. The write level is at least the read level: what cannot be seen cannot be changed.
+ */
+export function accessLevel(object: OdEntry, sub: OdEntry | null, kind: AccessKind): number {
+  const read = storedAccessLevel(object, sub, 'read') ?? 0;
+  return kind === 'read' ? read : Math.max(read, storedAccessLevel(object, sub, 'write') ?? 0);
+}
+
+/** Sets the level of an entry: "0", "1", "2", or "" for not set. */
+export function setAccessLevel(entry: OdEntry, kind: AccessKind, value: string): void {
+  if (kind === 'read') {
+    entry.accessRead = value;
+  } else {
+    entry.accessWrite = value;
+  }
+}
+
+/** True if the value of the entry can be written by SDO, so a write level has an effect. */
+export function hasWriteAccess(entry: OdEntry): boolean {
+  return entry.access === 'write' || entry.access === 'readWrite' || entry.access === 'readWriteInput'
+    || entry.access === 'readWriteOutput' || entry.access === 'unknown';
+}
+
+// ---------------------------------------------------------------------------------------------
 // suggestions for the meta address
 
 export interface MetaSuggestion {
@@ -540,6 +595,8 @@ export function syncWithOd(meta: DeviceDocument, od: DeviceDocument, fromIndex: 
         (sub ?? object).texts = {};
         (sub ?? object).textExport = [];
         (sub ?? object).multiplier = '';
+        (sub ?? object).accessRead = '';
+        (sub ?? object).accessWrite = '';
         if (sub?.subIndex === 0) {
           setHidden(sub, true);
         } else {
@@ -560,6 +617,8 @@ export function syncWithOd(meta: DeviceDocument, od: DeviceDocument, fromIndex: 
         copy.texts = {};
         copy.textExport = [];
         copy.multiplier = '';
+        copy.accessRead = '';
+        copy.accessWrite = '';
         if (copy.subIndex === 0) {
           setHidden(copy, true);
         } else {
@@ -649,6 +708,19 @@ export function checkMeta(meta: DeviceDocument, od: DeviceDocument | null): Meta
     }
     if (!isValidMultiplier(entry.multiplier)) {
       issues.push({ kind: 'invalid', address, message: `${where}: multiplier "${entry.multiplier}" is not a number` });
+    }
+    for (const kind of ['read', 'write'] as const) {
+      const level = kind === 'read' ? entry.accessRead : entry.accessWrite;
+      if (!isValidAccessLevel(level)) {
+        issues.push({ kind: 'invalid', address, message: `${where}: ${kind} level "${level}" is not 0, 1 or 2` });
+      }
+    }
+    // An explicit write level below the read level has no effect. A write level that is not set follows the
+    // read level silently and is no finding.
+    const ownWrite = ownAccessLevel(entry, 'write');
+    const readLevel = accessLevel(object, sub, 'read');
+    if (ownWrite != null && ownWrite < readLevel) {
+      issues.push({ kind: 'invalid', address, message: `${where}: write level ${ownWrite} is below the read level ${readLevel}; the read level applies` });
     }
     const odObject = od?.objects.find((candidate) => candidate.index === address.index);
     if (od && hasTexts(entry) && !odObject?.disabled && usedBy(od, meta, address).length === 0) {
