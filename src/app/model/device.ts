@@ -8,6 +8,8 @@
     (at your option) any later version.
 */
 
+import type { MenuTree } from '../xdd/menu';
+
 export type SchemaVersion = '1.0' | '1.1';
 
 export type ObjectTypeName =
@@ -160,6 +162,8 @@ export interface DeviceDocument {
   dynamicChannels: boolean;
   dummy: boolean[];
   textInfo: TextInfo;
+  /** Menu structure of the display (user interface files only); undefined: none. */
+  menu?: MenuTree;
   objects: OdEntry[];
 }
 

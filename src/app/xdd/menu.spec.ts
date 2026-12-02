@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { createEmptyDocument, createEntry } from '../model/device';
+import {
+  MENU_ROOT_ID,
+  addMenuItems,
+  addSubmenu,
+  canAddSubmenu,
+  canMoveMenu,
+  createMenuTree,
+  findMenu,
+  isDangling,
+  isMenuEmpty,
+  menuNodes,
+  menuProperties,
+  moveMenu,
+  moveMenuItem,
+  readMenuProperties,
+  removeMenu,
+  removeMenuItem,
+} from './menu';
+
+function metaDocument() {
+  const document = createEmptyDocument();
+  document.objects.push(
+    createEntry({ index: 0x2000, name: 'Speed' }),
+    createEntry({
+      index: 0x2100,
+      name: 'Limits',
+      objectType: 'RECORD',
+      subObjects: [createEntry({ index: 0x2100, subIndex: 0, name: 'Count' }), createEntry({ index: 0x2100, subIndex: 1, name: 'Low' })],
+    }),
+  );
+  return document;
+}
+
+describe('menu structure', () => {
+  it('labels submenus by level and keeps gaps after deleting', () => {
+    const tree = createMenuTree();
+    expect(tree.root.label).toBe('Mainmenu');
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    expect([one.label, two.label]).toEqual(['Menu 1', 'Menu 2']);
+    const a = addSubmenu(tree, one.id)!;
+    const b = addSubmenu(tree, one.id)!;
+    expect([a.label, b.label]).toEqual(['Menu 1.1', 'Menu 1.2']);
+    expect(addSubmenu(tree, b.id)!.label).toBe('Menu 1.2.1');
+
+    expect(removeMenu(tree, a.id)).toBe(true);
+    expect(b.label).toBe('Menu 1.2');
+    expect(addSubmenu(tree, one.id)!.label).toBe('Menu 1.3');
+    expect(removeMenu(tree, MENU_ROOT_ID)).toBe(false);
+  });
+
+  it('adds submenus only up to the maximum depth', () => {
+    const tree = createMenuTree();
+    tree.maxDepth = 2;
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const child = addSubmenu(tree, one.id)!;
+    expect(canAddSubmenu(tree, child.id)).toBe(false);
+    expect(addSubmenu(tree, child.id)).toBeNull();
+  });
+
+  it('moves a menu with its submenus and assigns the labels anew', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    const child = addSubmenu(tree, one.id)!;
+    addSubmenu(tree, two.id);
+
+    expect(canMoveMenu(tree, one.id, child.id)).toBe(false); // into its own submenu
+    expect(canMoveMenu(tree, MENU_ROOT_ID, two.id)).toBe(false);
+    expect(moveMenu(tree, one.id, two.id)).toBe(true);
+    expect(one.parentId).toBe(two.id);
+    expect(one.label).toBe('Menu 2.2');
+    expect(child.label).toBe('Menu 2.2.1');
+    expect(menuNodes(tree).map((entry) => entry.depth)).toEqual([0, 1, 2, 2, 3]);
+
+    tree.maxDepth = 2;
+    const three = addSubmenu(tree, MENU_ROOT_ID)!;
+    const deep = addSubmenu(tree, three.id)!;
+    expect(canMoveMenu(tree, three.id, two.id)).toBe(false); // would be three levels deep
+    expect(canMoveMenu(tree, deep.id, two.id)).toBe(true);
+  });
+
+  it('links an object in several menus, once per menu, and reorders the links', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const speed = { index: 0x2000, sub: 0 };
+    const low = { index: 0x2100, sub: 1 };
+    expect(addMenuItems(tree.root, [speed, low, speed])).toBe(2);
+    expect(addMenuItems(one, [speed])).toBe(1);
+
+    expect(moveMenuItem(tree.root, 0, 1)).toBe(true);
+    expect(tree.root.items).toEqual([low, speed]);
+    expect(moveMenuItem(tree.root, 0, 2)).toBe(false);
+
+    expect(removeMenuItem(tree.root, 1)).toBe(true);
+    expect(tree.root.items).toEqual([low]);
+    expect(one.items).toEqual([speed]);
+  });
+
+  it('is stored as properties and read back, dangling addresses included', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    expect(isMenuEmpty(tree)).toBe(true);
+    expect(menuProperties(tree, meta)).toEqual([]);
+    expect(readMenuProperties([['CO_textLanguages', 'de']], meta)).toBeUndefined();
+
+    tree.maxDepth = 4;
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    const child = addSubmenu(tree, one.id)!;
+    one.labels = { de: 'Antrieb', en: 'Drive' };
+    addMenuItems(tree.root, [{ index: 0x2000, sub: 0 }]);
+    addMenuItems(child, [{ index: 0x2100, sub: null }, { index: 0x2100, sub: 1 }, { index: 0x3000, sub: 2 }]);
+
+    const properties = menuProperties(tree, meta);
+    expect(properties).toContainEqual(['CO_menuMaxDepth', '4']);
+    expect(properties).toContainEqual(['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":["0x2000"]}']);
+    expect(properties).toContainEqual([`CO_menu:${child.id}`, `{"parentId":"${one.id}","label":"Menu 1.1","items":["0x2100","0x2100:01","0x3000:02"]}`]);
+    expect(properties).toContainEqual([`CO_menuLabel:${one.id}:de`, 'Antrieb']);
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(read).toEqual(tree);
+    expect(read.root.children.map((node) => node.id)).toEqual([one.id, two.id]);
+    const items = findMenu(read, child.id)!.items;
+    expect(items.map((item) => isDangling(meta, item))).toEqual([false, false, true]);
+  });
+
+  it('puts menus without a valid parent below the main menu', () => {
+    const read = readMenuProperties([
+      ['CO_menu:1', '{"parentId":"2","label":"Menu 1","items":[]}'],
+      ['CO_menu:2', '{"parentId":"1","label":"Menu 2","items":["nonsense"]}'],
+      ['CO_menu:3', '{"parentId":"9","items":[]}'],
+      ['CO_menu:4', 'not json'],
+    ], metaDocument())!;
+    expect(menuNodes(read).map((entry) => entry.node.id).sort()).toEqual(['0', '1', '2', '3']);
+    expect(findMenu(read, '3')!.parentId).toBe(MENU_ROOT_ID);
+    expect(findMenu(read, '2')!.items).toEqual([]);
+  });
+});

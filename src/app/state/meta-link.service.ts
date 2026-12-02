@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { DeviceDocument } from '../model/device';
+import type { MetaAddress } from '../xdd/meta';
 
 export interface OdSelection {
   index: number | null;
@@ -19,6 +20,8 @@ export class MetaLinkService {
   readonly selectionRevision = signal(0);
   /** Request to the OD view to select an entry of the document. */
   readonly odRequest = signal<{ document: DeviceDocument; index: number; subIndex: number | null; nonce: number } | null>(null);
+  /** Request to the meta editor (Localization) to select an entry of a meta project, e.g. from the menu editor. */
+  readonly metaRequest = signal<{ document: DeviceDocument; address: MetaAddress; nonce: number } | null>(null);
   private nonce = 0;
 
   setOdSelection(document: DeviceDocument, selection: OdSelection): void {
@@ -37,5 +40,10 @@ export class MetaLinkService {
   requestOdSelection(document: DeviceDocument, index: number, subIndex: number | null): void {
     this.nonce += 1;
     this.odRequest.set({ document, index, subIndex, nonce: this.nonce });
+  }
+
+  requestMetaSelection(document: DeviceDocument, address: MetaAddress): void {
+    this.nonce += 1;
+    this.metaRequest.set({ document, address, nonce: this.nonce });
   }
 }

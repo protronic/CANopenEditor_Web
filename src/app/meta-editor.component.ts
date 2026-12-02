@@ -613,11 +613,13 @@ export class MetaEditorComponent {
   private userSelected = false;
   private wasActive = false;
   private seenMeta: DeviceDocument | null = null;
+  private seenRequest = 0;
 
   constructor() {
     effect(() => {
       const active = this.active();
       const meta = this.meta();
+      const request = this.link.metaRequest();
       untracked(() => {
         if (meta?.document !== this.seenMeta) {
           this.seenMeta = meta?.document ?? null;
@@ -638,6 +640,14 @@ export class MetaEditorComponent {
           this.leave();
         }
         this.wasActive = active;
+        // e.g. "Edit" in the menu editor: show exactly this entry
+        if (active && meta && request && request.nonce !== this.seenRequest && request.document === meta.document) {
+          this.seenRequest = request.nonce;
+          this.extra.clear();
+          this.filter = '';
+          this.selectAddress(request.address, true);
+          setTimeout(() => this.host.nativeElement.querySelector('.meta-list tr.selected')?.scrollIntoView({ block: 'nearest' }));
+        }
       });
     });
   }
