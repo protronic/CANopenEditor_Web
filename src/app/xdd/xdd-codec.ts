@@ -587,6 +587,12 @@ function applyParameter(
       case 'CO_multiplier':
         entry.multiplier = value;
         break;
+      case 'CO_accessRead':
+        entry.accessRead = value;
+        break;
+      case 'CO_accessWrite':
+        entry.accessWrite = value;
+        break;
       default:
         if (name.startsWith(TEXT_PROPERTY_PREFIX) && /^[^:]+:[^:]+$/.test(name.slice(TEXT_PROPERTY_PREFIX.length))) {
           entry.texts[name.slice(TEXT_PROPERTY_PREFIX.length)] = value;
@@ -703,7 +709,7 @@ function propertyLines(entry: OdEntry, level: number): string[] {
   if (entry.exportMaxValToC) {
     properties.push(['ExportMaxValToC', 'true']);
   }
-  // display texts, same order as libEDSsharp: texts by key (ordinal), meta address, export, multiplier
+  // display texts, same order as libEDSsharp: texts by key (ordinal), meta address, export, multiplier, access levels
   for (const key of Object.keys(entry.texts).sort(ordinal)) {
     if (entry.texts[key]) {
       properties.push([TEXT_PROPERTY_PREFIX + key, entry.texts[key]]);
@@ -717,6 +723,12 @@ function propertyLines(entry: OdEntry, level: number): string[] {
   }
   if (entry.multiplier) {
     properties.push(['CO_multiplier', entry.multiplier]);
+  }
+  if (entry.accessRead) {
+    properties.push(['CO_accessRead', entry.accessRead]);
+  }
+  if (entry.accessWrite) {
+    properties.push(['CO_accessWrite', entry.accessWrite]);
   }
   const pad = '  '.repeat(level);
   return properties.map(([name, value]) => `${pad}<q1:property name="${escAttr(name)}" value="${escAttr(value)}" />`);

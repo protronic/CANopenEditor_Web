@@ -32,6 +32,15 @@ CANopenEditor, where it is called meta project).
   them. Visibility in the list is a separate property: right-click an entry (*Show* / *Hide*) to switch
   it; hidden entries leave the list and the checks, *Hidden (n)* above the list shows them again, greyed.
   Sub-index 0 (*Highest sub-index supported*) starts hidden.
+- *Read level* and *Write level* below the entry title set the access level a user needs to see the entry
+  or to change its value on a display or web page: 0 (everyone, the default), 1 or 2 (highest). They are
+  stored as `CO_accessRead` / `CO_accessWrite` and only written when set. A sub entry of an ARRAY or
+  RECORD takes the levels of its object (*as object*) unless it sets its own; an explicit 0 there
+  overrides the object. Writing needs at least the read level, so a write level that is not set follows
+  the read level. With several entries selected the change applies to all of them. *Write level* is
+  disabled for entries that cannot be written. The column *Access* in the list shows the effective
+  levels as read/write, e.g. `1/2`, and a dot where everyone may read and write. The levels say what a
+  user interface offers; they do not change the access type in the object dictionary.
 - The field *UI address* in the object dictionary lets several entries share texts, e.g. all RPDO
   communication parameters use the texts of 0x1400.
   Below the field, entries with a similar name or label are offered (*Similar:*, the bars show how
@@ -39,7 +48,9 @@ CANopenEditor, where it is called meta project).
   first, followed by all entries with texts. The tag next to the field shows whose texts apply: green for
   the texts of another entry, red if the user interface has no such entry.
 - An open user interface is listed below its object dictionary as *User interface*. A user interface file
-  only has the *Localization* and the (still empty) *Menu Structure* tab; a device file shows all tabs.
+  only has the *Localization* and the *Menu Structure* tab; a device file shows all tabs. The menu
+  structure (main menu, submenus and their entries) is stored in the user interface file as `CO_menu*`
+  and exported into meta.c / meta.h by EDSSharp `protronic-v4.2.3.14` or newer.
   Save and Close apply to the selected file.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
