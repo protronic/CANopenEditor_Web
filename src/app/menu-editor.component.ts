@@ -8,9 +8,10 @@
     (at your option) any later version.
 */
 
-import { Component, ElementRef, HostListener, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DeviceDocument } from './model/device';
+import { MenuPreviewComponent } from './menu-preview.component';
 import { DialogService } from './state/dialog.service';
 import { MetaLinkService } from './state/meta-link.service';
 import { OpenDevice, ProjectStore } from './state/project.store';
@@ -76,7 +77,7 @@ const MATCH_LIMIT = 100;
 @Component({
   selector: 'app-menu-editor',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, MenuPreviewComponent],
   template: `
     @if (meta(); as meta) {
       @let node = selectedNode();
@@ -92,6 +93,8 @@ const MATCH_LIMIT = 100;
               @for (l of languages(); track l) { <option [value]="l">{{ l }}</option> }
             </select>
           </label>
+          <button type="button" class="quiet" (click)="previewOpen.set(true)"
+                  title="Show the menu structure in a separate window and operate it with the mouse">Preview</button>
         </div>
 
         <div class="mn-body">
@@ -222,6 +225,10 @@ const MATCH_LIMIT = 100;
         <button type="button" (click)="deleteMenu(menu.node)" [disabled]="menu.node.parentId == null">Delete</button>
       </div>
     }
+
+    @if (previewOpen()) {
+      <app-menu-preview [device]="device()" (closed)="previewOpen.set(false)" />
+    }
   `,
   styles: [`
     :host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -310,6 +317,8 @@ export class MenuEditorComponent {
   });
 
   language = '';
+  /** True while the display preview (separate window) is shown. */
+  readonly previewOpen = signal(false);
   selectedId = MENU_ROOT_ID;
   /** Ids of the menus whose submenus are folded away. */
   collapsed = new Set<string>();
