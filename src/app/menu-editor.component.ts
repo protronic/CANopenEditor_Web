@@ -16,11 +16,15 @@ import { DialogService } from './state/dialog.service';
 import { MetaLinkService } from './state/meta-link.service';
 import { OpenDevice, ProjectStore } from './state/project.store';
 import {
+  DEFAULT_MENU_FONT_SIZE,
   MENU_ROOT_ID,
+  MenuAnchor,
   MenuNode,
+  MenuOrientation,
   MenuTree,
   addMenuItems,
   addSubmenu,
+  anchorFor,
   canAddSubmenu,
   canMoveMenu,
   createMenuTree,
@@ -152,6 +156,29 @@ const MATCH_LIMIT = 100;
               </div>
             </div>
 
+            <div class="mn-view">
+              <label class="mn-inline" title="Orientation of the entries of this menu on the display">Orientation
+                <select [ngModel]="node.orientation" (ngModelChange)="setOrientation(node, $event)">
+                  <option value="horizontal">horizontal</option>
+                  <option value="vertical">vertical</option>
+                </select>
+              </label>
+              <label class="mn-inline" title="Side the entries of this menu are anchored to on the display">Anchor
+                <select [ngModel]="node.anchor" (ngModelChange)="setAnchor(node, $event)">
+                  @if (node.orientation === 'horizontal') {
+                    <option value="top">top</option>
+                    <option value="bottom">bottom</option>
+                  } @else {
+                    <option value="left">left</option>
+                    <option value="right">right</option>
+                  }
+                </select>
+              </label>
+              <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
+                <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" /> Sticky
+              </label>
+            </div>
+
             <div class="mn-picker">
               <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
                      (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
@@ -233,7 +260,8 @@ const MATCH_LIMIT = 100;
     }
 
     @if (previewOpen()) {
-      <app-menu-preview [device]="device()" [language]="shownLanguage()" [(width)]="previewWidth" [(height)]="previewHeight"
+      <app-menu-preview [device]="device()" [language]="shownLanguage()"
+                        [(width)]="previewWidth" [(height)]="previewHeight"
                         [(fontSize)]="previewFontSize" (closed)="previewOpen.set(false)" />
     }
   `,
@@ -262,6 +290,8 @@ const MATCH_LIMIT = 100;
     .mn-detail { min-height: 0; display: flex; flex-direction: column; }
     .mn-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.8rem; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); }
     .mn-head h3 { margin: 0; font-size: 1rem; white-space: nowrap; }
+    .mn-view { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.35rem 0.7rem;
+      border-bottom: 1px solid var(--line); background: #f7f4ee; }
     .mn-labels { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.4rem; min-width: 11rem; }
     .mn-lang { display: flex; flex-direction: row; gap: 0; border: 1px solid var(--line); border-radius: 4px; background: white; min-width: 0; }
     .mn-lang:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgb(15 110 107 / 18%); }
@@ -358,6 +388,7 @@ export class MenuEditorComponent {
           this.seenMeta = document;
           this.selectedId = MENU_ROOT_ID;
           this.collapsed = new Set<string>();
+          this.previewFontSize.set(document?.menuFontSize ?? DEFAULT_MENU_FONT_SIZE);
           this.closePicker();
         }
       });
@@ -469,6 +500,23 @@ export class MenuEditorComponent {
     this.touch();
   }
 
+  /** Sets the orientation of a menu; the anchor is adjusted to a valid value for it. */
+  setOrientation(node: MenuNode, value: MenuOrientation): void {
+    node.orientation = value;
+    node.anchor = anchorFor(value, node.anchor);
+    this.touch();
+  }
+
+  setAnchor(node: MenuNode, value: MenuAnchor): void {
+    node.anchor = value;
+    this.touch();
+  }
+
+  setSticky(node: MenuNode, value: boolean): void {
+    node.sticky = value;
+    this.touch();
+  }
+
   /** Opens the preview window, or closes it when it is already open. */
   togglePreview(): void {
     this.previewOpen.update((open) => !open);
@@ -488,10 +536,22 @@ export class MenuEditorComponent {
     }
   }
 
+  /** Sets the preview font size and stores it in the user interface file (default: not stored). */
   setPreviewFontSize(value: number | string | null): void {
     const size = Math.floor(Number(value));
-    if (Number.isFinite(size)) {
-      this.previewFontSize.set(Math.min(72, Math.max(6, size)));
+    if (!Number.isFinite(size)) {
+      return;
+    }
+    const clamped = Math.min(72, Math.max(6, size));
+    this.previewFontSize.set(clamped);
+    const meta = this.meta();
+    if (meta) {
+      if (clamped === DEFAULT_MENU_FONT_SIZE) {
+        delete meta.document.menuFontSize;
+      } else {
+        meta.document.menuFontSize = clamped;
+      }
+      this.touch();
     }
   }
 

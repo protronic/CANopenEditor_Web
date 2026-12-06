@@ -171,6 +171,8 @@ export interface DeviceDocument {
   textInfo: TextInfo;
   /** Menu structure of the display (user interface files only); undefined: none. */
   menu?: MenuTree;
+  /** Font size of the menu preview in pixels (user interface files only); undefined: default. */
+  menuFontSize?: number;
   objects: OdEntry[];
 }
 
