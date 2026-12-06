@@ -104,8 +104,8 @@ const MATCH_LIMIT = 100;
             <input class="mn-size" type="number" min="6" max="72" [ngModel]="previewFontSize()" (ngModelChange)="setPreviewFontSize($event)"
                    aria-label="Font size in pixels" />
           </label>
-          <button type="button" class="quiet" (click)="previewOpen.set(true)"
-                  title="Show the menu structure in a separate window and operate it with the mouse">Preview</button>
+          <button type="button" class="quiet" [class.active]="previewOpen()" (click)="togglePreview()"
+                  [title]="previewOpen() ? 'Close the preview window' : 'Show the menu structure in a separate window and operate it with the mouse'">Preview</button>
         </div>
 
         <div class="mn-body">
@@ -154,19 +154,14 @@ const MATCH_LIMIT = 100;
 
             <div class="mn-picker">
               <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
-                     (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add object" />
-              @if (marked.size) {
-                <button type="button" (click)="addMarked(node)">Add {{ marked.size }} selected</button>
-              }
+                     (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
               @if (pickerOpen) {
                 <div class="mn-matches">
                   @for (match of matches(); track match.key; let i = $index) {
                     @let linked = isLinked(node, match.address);
                     <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
-                         (mousedown)="$event.preventDefault()" (click)="addMatch(node, match)"
-                         [title]="linked ? 'Already in this menu' : 'Add to ' + node.label">
-                      <input type="checkbox" [checked]="marked.has(match.key)" [disabled]="linked" (click)="toggleMark($event, match)"
-                             aria-label="Select to add several objects at once" />
+                         (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
+                         [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
                       <span class="mn-address">{{ match.addressText }}</span>
                       <span class="mn-name">{{ match.name }}</span>
                       <span class="mn-text">{{ match.text }}</span>
@@ -276,10 +271,8 @@ const MATCH_LIMIT = 100;
     .mn-lang ::placeholder { color: #a9a294; font-style: italic; }
     .mn-picker { position: relative; display: flex; gap: 0.4rem; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--line); background: #f7f4ee; }
     .mn-search { flex: 1; min-width: 0; width: auto; font-size: 0.82rem; padding: 0.25rem 0.45rem; }
-    .mn-picker > button { font-size: 0.8rem; padding: 0.2rem 0.6rem; white-space: nowrap; }
     .mn-matches { position: absolute; left: 0.7rem; right: 0.7rem; top: 100%; margin-top: -0.3rem; z-index: 5; max-height: 18rem; overflow: auto; display: flex; flex-direction: column; background: white; border: 1px solid #c8c2b6; border-radius: 4px; box-shadow: 0 6px 18px rgb(28 36 34 / 18%); }
     .mn-match { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; cursor: pointer; border-bottom: 1px solid #ece6db; }
-    .mn-match input { width: auto; flex: none; margin: 0; }
     .mn-match.active { background: #e4eef8; }
     .mn-match:hover { background: #eef4fa; }
     .mn-match.linked { color: #9b9588; cursor: default; }
@@ -346,8 +339,6 @@ export class MenuEditorComponent {
   query = '';
   pickerOpen = false;
   activeMatch = 0;
-  /** Keys of the objects marked in the search to be added together. */
-  marked = new Set<string>();
 
   /** Dragged row of the object table and where it would be dropped. */
   dragItem: number | null = null;
@@ -476,6 +467,11 @@ export class MenuEditorComponent {
       delete node.labels[language];
     }
     this.touch();
+  }
+
+  /** Opens the preview window, or closes it when it is already open. */
+  togglePreview(): void {
+    this.previewOpen.update((open) => !open);
   }
 
   setPreviewWidth(value: number | string | null): void {
@@ -676,27 +672,16 @@ export class MenuEditorComponent {
   closePicker(): void {
     this.pickerOpen = false;
     this.query = '';
-    this.marked.clear();
   }
 
-  toggleMark(event: Event, match: ObjectRow): void {
-    event.stopPropagation();
-    if (!this.marked.delete(match.key)) {
-      this.marked.add(match.key);
+  /** Click on a match: adds it to the menu, or removes it when it is already linked; the list stays open for more. */
+  toggleMatch(node: MenuNode, match: ObjectRow): void {
+    const index = node.items.findIndex((item) => sameAddress(item, match.address));
+    if (index >= 0) {
+      this.removeItem(node, index);
+    } else {
+      this.add(node, [match.address]);
     }
-  }
-
-  /** Click on a match: links it to the menu; the list stays open for more. */
-  addMatch(node: MenuNode, match: ObjectRow): void {
-    this.marked.delete(match.key);
-    this.add(node, [match.address]);
-  }
-
-  /** Links all objects marked in the search to the menu. */
-  addMarked(node: MenuNode): void {
-    const addresses = this.objects().filter((row) => this.marked.has(row.key)).map((row) => row.address);
-    this.marked.clear();
-    this.add(node, addresses);
   }
 
   onPickerKey(event: KeyboardEvent, node: MenuNode): void {
@@ -709,10 +694,8 @@ export class MenuEditorComponent {
       setTimeout(() => this.host.nativeElement.querySelector('.mn-match.active')?.scrollIntoView({ block: 'nearest' }));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (this.marked.size) {
-        this.addMarked(node);
-      } else if (this.pickerOpen && matches[this.activeMatch]) {
-        this.addMatch(node, matches[this.activeMatch]);
+      if (this.pickerOpen && matches[this.activeMatch]) {
+        this.toggleMatch(node, matches[this.activeMatch]);
       }
     } else if (event.key === 'Escape') {
       this.closePicker();

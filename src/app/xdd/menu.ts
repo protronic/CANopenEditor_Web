@@ -145,7 +145,7 @@ export function canMoveMenu(tree: MenuTree, id: string, targetId: string): boole
   return menuDepth(tree, targetId) + 1 + menuHeight(node) <= tree.maxDepth;
 }
 
-/** Moves a menu with its submenus to the end of the target menu; the labels of the moved menus are assigned anew. */
+/** Moves a menu with its submenus to the end of the target menu; all labels are numbered anew by position. */
 export function moveMenu(tree: MenuTree, id: string, targetId: string): boolean {
   if (!canMoveMenu(tree, id, targetId)) {
     return false;
@@ -155,17 +155,20 @@ export function moveMenu(tree: MenuTree, id: string, targetId: string): boolean 
   const parent = findMenu(tree, node.parentId!)!;
   parent.children = parent.children.filter((child) => child !== node);
   node.parentId = target.id;
-  node.label = nextLabel(target);
   target.children.push(node);
-  relabelChildren(node);
+  relabelTree(tree);
   return true;
 }
 
-function relabelChildren(node: MenuNode): void {
-  node.children.forEach((child, position) => {
-    child.label = `${node.label}.${position + 1}`;
-    relabelChildren(child);
-  });
+/** Numbers the technical labels of all menus anew by their position: "Menu 1", "Menu 1.2", …; the main menu keeps "Mainmenu". */
+export function relabelTree(tree: MenuTree): void {
+  const walk = (node: MenuNode, prefix: string | null): void => {
+    node.children.forEach((child, position) => {
+      child.label = prefix == null ? `Menu ${position + 1}` : `${prefix}.${position + 1}`;
+      walk(child, child.label);
+    });
+  };
+  walk(tree.root, null);
 }
 
 /** Links entries at the end of a menu; entries already linked in this menu are skipped. Returns the number added. */

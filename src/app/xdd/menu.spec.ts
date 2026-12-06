@@ -71,8 +71,10 @@ describe('menu structure', () => {
     expect(canMoveMenu(tree, MENU_ROOT_ID, two.id)).toBe(false);
     expect(moveMenu(tree, one.id, two.id)).toBe(true);
     expect(one.parentId).toBe(two.id);
-    expect(one.label).toBe('Menu 2.2');
-    expect(child.label).toBe('Menu 2.2.1');
+    // after the move all labels are numbered anew by position, the siblings included
+    expect(two.label).toBe('Menu 1');
+    expect(one.label).toBe('Menu 1.2');
+    expect(child.label).toBe('Menu 1.2.1');
     expect(menuNodes(tree).map((entry) => entry.depth)).toEqual([0, 1, 2, 2, 3]);
 
     tree.maxDepth = 2;
