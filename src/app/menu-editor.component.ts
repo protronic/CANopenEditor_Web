@@ -93,6 +93,17 @@ const MATCH_LIMIT = 100;
               @for (l of languages(); track l) { <option [value]="l">{{ l }}</option> }
             </select>
           </label>
+          <label class="mn-inline" title="Size of the preview window in pixels">Display size
+            <input class="mn-size" type="number" min="200" max="4000" [ngModel]="previewWidth()" (ngModelChange)="setPreviewWidth($event)"
+                   aria-label="Preview width in pixels" />
+            <span aria-hidden="true">x</span>
+            <input class="mn-size" type="number" min="120" max="4000" [ngModel]="previewHeight()" (ngModelChange)="setPreviewHeight($event)"
+                   aria-label="Preview height in pixels" />
+          </label>
+          <label class="mn-inline" title="Font size of the preview window in pixels">Font size
+            <input class="mn-size" type="number" min="6" max="72" [ngModel]="previewFontSize()" (ngModelChange)="setPreviewFontSize($event)"
+                   aria-label="Font size in pixels" />
+          </label>
           <button type="button" class="quiet" (click)="previewOpen.set(true)"
                   title="Show the menu structure in a separate window and operate it with the mouse">Preview</button>
         </div>
@@ -227,7 +238,8 @@ const MATCH_LIMIT = 100;
     }
 
     @if (previewOpen()) {
-      <app-menu-preview [device]="device()" (closed)="previewOpen.set(false)" />
+      <app-menu-preview [device]="device()" [language]="shownLanguage()" [(width)]="previewWidth" [(height)]="previewHeight"
+                        [(fontSize)]="previewFontSize" (closed)="previewOpen.set(false)" />
     }
   `,
   styles: [`
@@ -238,6 +250,7 @@ const MATCH_LIMIT = 100;
     .mn-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem; font-size: 0.82rem; color: var(--ink); }
     .mn-inline select, .mn-inline input { width: auto; padding: 0.2rem 0.4rem; }
     .mn-inline input.mn-depth { width: 3.6rem; }
+    .mn-inline input.mn-size { width: 3.8rem; }
     .mn-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 32%) minmax(0, 1fr); }
     .mn-tree { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: #f7f4ee; }
     .mn-tools { display: flex; gap: 0.3rem; padding: 0.4rem; }
@@ -319,6 +332,11 @@ export class MenuEditorComponent {
   language = '';
   /** True while the display preview (separate window) is shown. */
   readonly previewOpen = signal(false);
+  /** Size of the preview window in pixels (default 800 x 480). */
+  readonly previewWidth = signal(800);
+  readonly previewHeight = signal(480);
+  /** Font size of the preview window in pixels. */
+  readonly previewFontSize = signal(16);
   selectedId = MENU_ROOT_ID;
   /** Ids of the menus whose submenus are folded away. */
   collapsed = new Set<string>();
@@ -458,6 +476,27 @@ export class MenuEditorComponent {
       delete node.labels[language];
     }
     this.touch();
+  }
+
+  setPreviewWidth(value: number | string | null): void {
+    const width = Math.floor(Number(value));
+    if (Number.isFinite(width)) {
+      this.previewWidth.set(Math.min(4000, Math.max(200, width)));
+    }
+  }
+
+  setPreviewHeight(value: number | string | null): void {
+    const height = Math.floor(Number(value));
+    if (Number.isFinite(height)) {
+      this.previewHeight.set(Math.min(4000, Math.max(120, height)));
+    }
+  }
+
+  setPreviewFontSize(value: number | string | null): void {
+    const size = Math.floor(Number(value));
+    if (Number.isFinite(size)) {
+      this.previewFontSize.set(Math.min(72, Math.max(6, size)));
+    }
   }
 
   setMaxDepth(value: number | string | null): void {
