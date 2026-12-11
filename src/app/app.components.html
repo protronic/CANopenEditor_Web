@@ -1,0 +1,104 @@
+
+    <div class="shell">
+      @if (!converter.isElectron) {
+      <header class="top">
+        <div class="brand">
+          <span class="mark">OD</span>
+          <div>
+            <strong>Object Dictionary Editor</strong>
+            <small>XDD</small>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" (click)="store.newDevice()">New</button>
+          <button type="button" (click)="openFile()">Open</button>
+          <button type="button" (click)="save()" [disabled]="!store.selected()">Save</button>
+          <button type="button" (click)="saveAs()" [disabled]="!store.selected()">Save as</button>
+          <span style="width: 16px; display: inline-block;"></span>
+          <button type="button" class="quiet" (click)="loadExample()">Example</button>
+          <button type="button" (click)="profileOpen.set(true)" [disabled]="!store.selected()">Insert Profile</button>
+          <input #picker hidden type="file" multiple accept=".xdd,.xui,application/xml" (change)="openFileFromInput($event)" />
+        </div>
+      </header>
+      }
+
+      <div class="workspace">
+        <aside>
+          <h2>Devices</h2>
+          @for (row of deviceRows(); track row.device.id) {
+            @let device = row.device;
+            <div class="device" [class.active]="device.id === store.selectedId()" [class.dirty]="device.dirty" [class.child]="row.child"
+                 (click)="store.select(device.id)">
+              <div>
+                @if (row.child) {
+                  <strong>↳ User interface</strong>
+                } @else {
+                  <strong>{{ device.document.productName || 'Unnamed' }}@if (device.document.textInfo.metaProject) { <span class="meta-badge">UI</span> }</strong>
+                }
+                <small>{{ device.fileName }}{{ device.dirty ? ' · modified' : '' }}</small>
+              </div>
+              <button type="button" (click)="close(device, $event)" aria-label="Close file">×</button>
+            </div>
+          } @empty {
+            <p class="hint">No device open.</p>
+          }
+        </aside>
+
+        <main>
+          @if (store.selected(); as device) {
+            <div class="main-head">
+              <div class="tabs">
+                @if (!device.document.textInfo.metaProject) {
+                  <button type="button" [class.active]="tab() === 'info'" (click)="setTab('info')">Device Info</button>
+                  <button type="button" [class.active]="tab() === 'od'" (click)="setTab('od')">Object Dictionary</button>
+                  <button type="button" [class.active]="tab() === 'tx'" (click)="setTab('tx')">TX PDO Mapping</button>
+                  <button type="button" [class.active]="tab() === 'rx'" (click)="setTab('rx')">RX PDO Mapping</button>
+                }
+                <button type="button" [class.active]="tab() === 'meta'" (click)="setTab('meta')">Localization</button>
+                <button type="button" [class.active]="tab() === 'menu'" (click)="setTab('menu')">Menu Structure</button>
+              </div>
+              <span class="schema">Opened as XDD {{ device.document.schemaVersion }}. Save writes XDD 1.1</span>
+            </div>
+            <div class="pane" [hidden]="tab() !== 'info'">
+              <app-device-info [document]="device.document" (changed)="store.touch(device.id)" />
+            </div>
+            <div class="pane" [hidden]="tab() !== 'od'">
+              <app-object-dictionary [document]="device.document" [revision]="device.revision" [metaDocument]="store.metaOf(device)?.document ?? null"
+                                     (changed)="store.touch(device.id)" (openMeta)="setTab('meta')" />
+            </div>
+            <div class="pane" [hidden]="tab() !== 'rx'">
+              <app-pdo-view direction="rx" [document]="device.document" [revision]="device.revision" (changed)="store.touch(device.id)" />
+            </div>
+            <div class="pane" [hidden]="tab() !== 'tx'">
+              <app-pdo-view direction="tx" [document]="device.document" [revision]="device.revision" (changed)="store.touch(device.id)" />
+            </div>
+            <div class="pane" [hidden]="tab() !== 'meta'">
+              <app-meta-editor [device]="device" [active]="tab() === 'meta'" (showOd)="showOd($event)" />
+            </div>
+            <div class="pane" [hidden]="tab() !== 'menu'">
+              <app-menu-editor [device]="device" (showMeta)="setTab('meta')" />
+            </div>
+          } @else {
+            <section class="empty">
+              <h2>Object Dictionary Editor</h2>
+              <p>Edit device information, the object dictionary, and PDO mapping.</p>
+              <p>Only the <strong>XDD</strong> file format is natively read and written.</p>
+              <p class="hint">Tip: Drag &amp; drop an XDD, XPD, EDS, DCF or XDC file onto the window to import it.</p>
+              <div class="actions">
+                <button type="button" (click)="store.newDevice()">New</button>
+                <button type="button" (click)="openFile()">Open</button>
+                <button type="button" (click)="loadExample()">Open example XDD</button>
+              </div>
+            </section>
+          }
+        </main>
+      </div>
+      @if (profileOpen()) {
+        <app-insert-profile (closed)="profileOpen.set(false)" (inserted)="setTab('od')" />
+      }
+      <app-dialog-host />
+      @if (dragActive()) {
+        <div class="drop-overlay"><div class="drop-hint">Drop XDD / XPD / EDS / DCF / XDC to import</div></div>
+      }
+    </div>
+  

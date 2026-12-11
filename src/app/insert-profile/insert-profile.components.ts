@@ -1,10 +1,10 @@
 import { Component, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DeviceDocument, hex4 } from './model/device';
-import { DraggableDirective } from './draggable.directive';
-import { DialogService } from './state/dialog.service';
-import { ProjectStore } from './state/project.store';
-import { parseXdd } from './xdd/xdd-codec';
+import { DeviceDocument, hex4 } from '../model/device';
+import { DraggableDirective } from '../draggable.directive';
+import { DialogService } from '../state/dialog.service';
+import { ProjectStore } from '../state/project.store';
+import { parseXdd } from '../xdd/xdd-codec';
 import {
   InsertRow,
   PROFILE_FILES,
@@ -12,72 +12,13 @@ import {
   indexLabel,
   parseOffsets,
   profileUrl,
-} from './xdd/profiles';
+} from '../xdd/profiles';
 
 @Component({
   selector: 'app-insert-profile',
   standalone: true,
   imports: [FormsModule, DraggableDirective],
-  template: `
-    <div class="modal-back" (click)="closed.emit()">
-      <div class="modal profile-modal" appDraggable (click)="$event.stopPropagation()" role="dialog" aria-labelledby="insert-profile-title">
-        <h2 id="insert-profile-title">Insert Profile</h2>
-        <fieldset>
-          <legend>Profiles</legend>
-          <div class="info-checks">
-            @for (file of files; track file) {
-              <label class="check">
-                <input type="checkbox" [checked]="isPicked(file)" (change)="toggleFile(file)" />
-                {{ file }}
-              </label>
-            }
-          </div>
-        </fieldset>
-        <label class="info-line">Target
-          <select [ngModel]="targetId" (ngModelChange)="setTarget($event)">
-            @for (device of store.devices(); track device.id) {
-              <option [value]="device.id">{{ device.document.productName || 'Unnamed' }}</option>
-            }
-          </select>
-        </label>
-        <label>Index Offset (single or space separated list for multiple insert)
-          <input [ngModel]="offsetText" (ngModelChange)="setOffset($event)" />
-        </label>
-        @if (message()) {
-          <p class="error">{{ message() }}</p>
-        }
-        <div class="profile-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Insert</th>
-                <th>Original Object</th>
-                <th>Index</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rows(); track row.key) {
-                <tr [class.conflict]="row.conflict && row.selected">
-                  <td>
-                    <input type="checkbox" [checked]="row.selected" (change)="toggleRow(row)" />
-                  </td>
-                  <td>0x{{ hex(row.entry.index) }} - {{ row.entry.name }} <small>{{ row.source }}</small></td>
-                  <td class="mono">{{ labels(row) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <div class="modal-actions">
-          <button type="button" (click)="insert()" [disabled]="busy() || !canInsert()">Insert</button>
-          <button type="button" class="quiet" (click)="checkAll()">Check all</button>
-          <button type="button" class="quiet" (click)="uncheckAll()">Uncheck all</button>
-          <span class="modal-spacer"></span>
-          <button type="button" class="quiet" (click)="closed.emit()">Cancel</button>
-        </div>
-      </div>
-    </div>
-  `,
+  templateUrl: './insert-profile.components.html',
 })
 export class InsertProfileComponent {
   readonly closed = output<void>();

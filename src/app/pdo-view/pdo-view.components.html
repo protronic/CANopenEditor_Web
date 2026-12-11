@@ -1,0 +1,168 @@
+
+    <div class="pdo-layout">
+      <div class="pdo-top">
+        <fieldset class="available">
+          <legend>Available Objects for PDO</legend>
+          <div class="od-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Index</th>
+                  <th>Sub</th>
+                  <th>Name</th>
+                  <th>Datatype</th>
+                  <th>Bits</th>
+                  @if (bitwise()) {
+                    <th class="steps"></th>
+                  }
+                </tr>
+              </thead>
+              <tbody [class.locked]="!hasPick()">
+                @for (entry of mappable(); track entry.key) {
+                  <tr [class.selected]="entry.key === listSelection()" (click)="pickEntry(entry)">
+                    <td class="mono">0x{{ hex(entry.index) }}</td>
+                    <td class="mono">0x{{ hexByte(entry.subIndex) }}</td>
+                    <td>{{ entry.name }}</td>
+                    <td>{{ entry.dataType }}</td>
+                    <td>{{ shownBits(entry) }}</td>
+                    @if (bitwise()) {
+                      <td class="steps">
+                        @if (entry.key === listSelection() && maxBits(entry) > 1) {
+                          <button type="button" class="step" (click)="$event.stopPropagation(); stepBits(entry, -1)">-</button>
+                          <button type="button" class="step" (click)="$event.stopPropagation(); stepBits(entry, 1)">+</button>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+
+        <fieldset class="comm">
+          <legend>Communication parameters</legend>
+          <div class="comm-grid">
+            <div class="comm-fields">
+              <label class="info-line">Communication
+                <input #commInput [disabled]="!selected()" [value]="selected() ? indexText(selected()!.commIndex) : ''"
+                  (change)="moveIndex(commInput, 0)" />
+              </label>
+              <label class="info-line">Mapping
+                <input #mapInput [disabled]="!selected()" [value]="selected() ? indexText(selected()!.mapIndex) : ''"
+                  (change)="moveIndex(mapInput, 512)" />
+              </label>
+              <label class="info-line">COB
+                <input #cobInput [disabled]="!selected()" [value]="cobText(selected()?.cobId ?? '')" (change)="setCob(cobInput)" />
+              </label>
+              <div class="info-line">
+                <span></span>
+                <label class="check">
+                  <input type="checkbox" [disabled]="!selected()" [ngModel]="invalid()" (ngModelChange)="setInvalid($event)" />
+                  Invalid
+                </label>
+              </div>
+              <label class="info-line">Type
+                <input [disabled]="!selected()" [ngModel]="selected()?.transmission ?? ''" (ngModelChange)="field('transmission', $event)" (change)="checkField('transmission', $any($event.target).value)" />
+              </label>
+              <label class="info-line">Inhibit
+                <input [disabled]="!selected() || direction() === 'rx'" [ngModel]="selected()?.inhibit ?? ''" (ngModelChange)="field('inhibit', $event)" (change)="checkField('inhibit', $any($event.target).value)" />
+              </label>
+              <label class="info-line">Event Timer
+                <input [disabled]="!selected()" [ngModel]="selected()?.eventTimer ?? ''" (ngModelChange)="field('eventTimer', $event)" (change)="checkField('eventTimer', $any($event.target).value)" />
+              </label>
+              <label class="info-line">Sync start
+                <input [disabled]="!selected() || direction() === 'rx'" [ngModel]="selected()?.syncStart ?? ''" (ngModelChange)="field('syncStart', $event)" (change)="checkField('syncStart', $any($event.target).value)" />
+              </label>
+              <div class="info-line">
+                <span></span>
+                <label class="check">
+                  <input #bitwiseBox type="checkbox" [disabled]="!selected()" [checked]="bitwise()" (change)="setBitwise(bitwiseBox)" />
+                  Bitwise mapping
+                </label>
+              </div>
+            </div>
+            <div class="comm-actions">
+              <button type="button" class="system" (click)="create()">Add new PDO</button>
+              <button type="button" class="system" (click)="remove()" [disabled]="!selected()">Delete PDO</button>
+              <button type="button" class="system" [class.dirty]="dirty" (click)="save()" [disabled]="!selected()">Apply</button>
+              <label class="od-check autosave">
+                <input type="checkbox" [(ngModel)]="autosave" />
+                <span>Auto Apply</span>
+              </label>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="map-scroll" #mapScroll [style.--zoom]="zoomLevel">
+        <div class="map-head">
+          <span>ID</span>
+          <span>COB</span>
+          <span>Index</span>
+          <span class="bit-track">
+            @for (bit of bitNumbers; track bit) {
+              <i>{{ bit }}</i>
+            }
+          </span>
+        </div>
+        <div class="map-bytes">
+          <span></span>
+          <span></span>
+          <span></span>
+          <span class="bit-track">
+            @for (byte of byteNumbers; track byte) {
+              <b>Byte {{ byte }}</b>
+            }
+          </span>
+        </div>
+        @for (slot of slots(); track slot.commIndex) {
+          <div class="map-row" [class.selected]="slot.slot === activeSlot()" (click)="select(slot)">
+            <span>{{ slot.slot + 1 }}</span>
+            <span class="mono">{{ cobGraph(slot.cobId) }}</span>
+            <span class="mono">{{ indexText(slot.commIndex) }}</span>
+            <span class="bit-track">
+              @for (block of blocks(slot); track block.key) {
+                <span
+                  class="cell"
+                  [class]="block.kind"
+                  [class.picked]="isPicked(slot, block)"
+                  [style.grid-column]="'span ' + block.bits"
+                  [title]="block.label"
+                  (click)="selectCell(slot, block)"
+                  (contextmenu)="openMenu($event, slot, block)">{{ block.label }}</span>
+              }
+            </span>
+          </div>
+        }
+      </div>
+
+      <div class="zoom-row">
+        <button type="button" class="system" (click)="zoom(1)">Zoom In</button>
+        <button type="button" class="system" (click)="zoom(-1)">Zoom Out</button>
+      </div>
+    </div>
+
+    @if (menu; as menu) {
+      <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
+        <button type="button" (click)="insertBlock(false)">Insert Item before</button>
+        <button type="button" (click)="insertBlock(true)">Insert Item after</button>
+        <button type="button" (click)="removeBlock()">Remove Item</button>
+      </div>
+    }
+
+    @if (pending) {
+      <div class="modal-back">
+        <div class="modal" appDraggable>
+          <h3>Unapplied Changes</h3>
+          <p>You have unapplied changes for PDO {{ pendingLabel }}.<br>Do you want to apply them and switch to a different PDO?</p>
+          <div class="modal-actions">
+            <button type="button" (click)="resolvePending('no')">Apply</button>
+            <button type="button" (click)="resolvePending('yes')">Discard</button>
+            <span class="modal-spacer"></span>
+            <button type="button" class="quiet" (click)="resolvePending('cancel')">Cancel</button>
+          </div>
+        </div>
+      </div>
+    }
+  

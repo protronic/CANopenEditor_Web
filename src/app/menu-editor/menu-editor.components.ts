@@ -1,0 +1,572 @@
+/*
+    CANopen Editor Web
+    Copyright (C) 2026
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+*/
+
+import { Component, ElementRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DeviceDocument } from '../model/device';
+import { MenuPreviewComponent } from '../menu-preview/menu-preview.components';
+import { DialogService } from '../state/dialog.service';
+import { MetaLinkService } from '../state/meta-link.service';
+import { OpenDevice, ProjectStore } from '../state/project.store';
+import {
+  DEFAULT_MENU_FONT_SIZE,
+  MENU_ROOT_ID,
+  MenuAlignment,
+  MenuAnchor,
+  MenuNode,
+  MenuOrientation,
+  MenuTree,
+  addMenuItems,
+  addSubmenu,
+  anchorFor,
+  canAddSubmenu,
+  canMoveMenu,
+  createMenuTree,
+  findMenu,
+  menuNodes,
+  moveMenu,
+  moveMenuItem,
+  removeMenu,
+  removeMenuItem,
+} from '../xdd/menu';
+import {
+  MetaAddress,
+  displayText,
+  entryAt,
+  fallbackOf,
+  formatMetaAddress,
+  isExportOff,
+  isHidden,
+  languagesOf,
+  metaEntries,
+  sameAddress,
+} from '../xdd/meta';
+
+interface TreeRow {
+  node: MenuNode;
+  depth: number;
+  text: string;
+}
+
+/** An entry of the user interface as listed in a menu or offered for it. */
+interface ObjectRow {
+  key: string;
+  address: MetaAddress;
+  addressText: string;
+  /** Technical name of the entry (as in the object dictionary). */
+  name: string;
+  /** Label in the shown language. */
+  text: string;
+  exportOff: boolean;
+  /** The address has no entry in the user interface (any more). */
+  dangling: boolean;
+  /** Lower case text the search looks into: address, name and all texts. */
+  search: string;
+}
+
+/** Number of entries the search offers at once. */
+const MATCH_LIMIT = 100;
+
+/**
+ * Menu structure of the display: assigns entries of the user interface (Localization tab) to menus and submenus.
+ * The menus only link the entries; they are stored in the user interface file and exported into firmware
+ * (meta.c / meta.h) by EDSSharp.
+ */
+@Component({
+  selector: 'app-menu-editor',
+  standalone: true,
+  imports: [FormsModule, MenuPreviewComponent],
+  templateUrl: './menu-editor.components.html',
+  styleUrl: './menu-editor.components.scss',
+})
+export class MenuEditorComponent {
+  /** Device whose tab shows the editor: an object dictionary or a meta project. */
+  readonly device = input.required<OpenDevice>();
+  /** Asks the app to show the Localization tab (the entry is requested through MetaLinkService). */
+  readonly showMeta = output<void>();
+
+  private readonly store = inject(ProjectStore);
+  private readonly link = inject(MetaLinkService);
+  private readonly dialogs = inject(DialogService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** User interface (meta project) that holds the menu structure. */
+  readonly meta = computed(() => this.store.metaOf(this.device()));
+  /** Languages as set in the Localization tab. */
+  readonly languages = computed(() => {
+    const meta = this.meta();
+    const list = meta ? languagesOf(meta.document) : [];
+    return list.length ? list : ['en'];
+  });
+  readonly fallback = computed(() => {
+    const meta = this.meta();
+    return (meta ? fallbackOf(meta.document) : '') || this.languages()[0];
+  });
+
+  language = '';
+  /** True while the display preview (separate window) is shown. */
+  readonly previewOpen = signal(false);
+  /** Size of the preview window in pixels (default 800 x 480). */
+  readonly previewWidth = signal(800);
+  readonly previewHeight = signal(480);
+  /** Font size of the preview window in pixels. */
+  readonly previewFontSize = signal(16);
+  selectedId = MENU_ROOT_ID;
+  /** Ids of the menus whose submenus are folded away. */
+  collapsed = new Set<string>();
+  /** Context menu of the tree (right click). */
+  nodeMenu: { x: number; y: number; node: MenuNode } | null = null;
+
+  query = '';
+  pickerOpen = false;
+  activeMatch = 0;
+
+  /** Dragged row of the object table and where it would be dropped. */
+  dragItem: number | null = null;
+  dropItem: { index: number; after: boolean } | null = null;
+  /** Dragged menu of the tree and the menu it would be dropped into. */
+  dragMenuId: string | null = null;
+  dropMenuId: string | null = null;
+
+  private seenMeta: DeviceDocument | null = null;
+  private objectCache: { key: string; rows: ObjectRow[] } = { key: '', rows: [] };
+
+  constructor() {
+    effect(() => {
+      const document = this.meta()?.document ?? null;
+      untracked(() => {
+        if (document !== this.seenMeta) {
+          this.seenMeta = document;
+          this.selectedId = MENU_ROOT_ID;
+          this.collapsed = new Set<string>();
+          this.previewFontSize.set(document?.menuFontSize ?? DEFAULT_MENU_FONT_SIZE);
+          this.closePicker();
+        }
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------------- tree
+
+  /** Menu structure of the user interface; an empty one (only the main menu) is not saved. */
+  tree(): MenuTree {
+    const document = this.meta()!.document;
+    return document.menu ??= createMenuTree();
+  }
+
+  selectedNode(): MenuNode {
+    const tree = this.tree();
+    return findMenu(tree, this.selectedId) ?? tree.root;
+  }
+
+  shownLanguage(): string {
+    return this.languages().includes(this.language) ? this.language : this.fallback();
+  }
+
+  /** Menus in display order, without the submenus of collapsed menus. */
+  treeRows(): TreeRow[] {
+    const language = this.shownLanguage();
+    const fallback = this.fallback();
+    const rows: TreeRow[] = [];
+    let hiddenBelow = -1;
+    for (const { node, depth } of menuNodes(this.tree())) {
+      if (hiddenBelow >= 0 && depth > hiddenBelow) {
+        continue;
+      }
+      hiddenBelow = this.collapsed.has(node.id) ? depth : -1;
+      rows.push({ node, depth, text: node.labels[language] || node.labels[fallback] || '' });
+    }
+    return rows;
+  }
+
+  select(node: MenuNode): void {
+    if (this.selectedId !== node.id) {
+      this.selectedId = node.id;
+      this.closePicker();
+    }
+  }
+
+  toggle(event: Event, node: MenuNode): void {
+    event.stopPropagation();
+    if (!this.collapsed.delete(node.id)) {
+      this.collapsed.add(node.id);
+      // a selected menu that is folded away would show its objects without being visible in the tree
+      if (menuNodes({ root: node, maxDepth: 0 }).some((entry) => entry.node.id === this.selectedId)) {
+        this.selectedId = node.id;
+      }
+    }
+  }
+
+  canAdd(node: MenuNode): boolean {
+    return canAddSubmenu(this.tree(), node.id);
+  }
+
+  addSubmenu(parent: MenuNode): void {
+    const node = addSubmenu(this.tree(), parent.id);
+    if (!node) {
+      return;
+    }
+    this.collapsed.delete(parent.id);
+    this.selectedId = node.id;
+    this.touch();
+    this.rename();
+  }
+
+  /** The labels are edited in place: focuses the first label field of the selected menu. */
+  rename(): void {
+    setTimeout(() => {
+      const field = this.host.nativeElement.querySelector<HTMLInputElement>('.mn-lang input');
+      field?.focus();
+      field?.select();
+    });
+  }
+
+  async deleteMenu(node: MenuNode): Promise<void> {
+    if (node.parentId == null) {
+      return;
+    }
+    const below = menuNodes({ root: node, maxDepth: 0 });
+    const links = below.reduce((sum, entry) => sum + entry.node.items.length, 0);
+    if (below.length > 1 || links > 0) {
+      const what = [below.length > 1 ? `${below.length - 1} submenu(s)` : '', links ? `${links} linked object(s)` : ''].filter((part) => part).join(' and ');
+      if (!(await this.dialogs.confirm(`Delete "${node.label}" with ${what}? The objects stay in the user interface.`, 'Delete menu'))) {
+        return;
+      }
+    }
+    const parentId = node.parentId;
+    if (removeMenu(this.tree(), node.id)) {
+      if (below.some((entry) => entry.node.id === this.selectedId)) {
+        this.selectedId = parentId;
+      }
+      this.touch();
+    }
+  }
+
+  setLabel(node: MenuNode, language: string, value: string): void {
+    if (value) {
+      node.labels[language] = value;
+    } else {
+      delete node.labels[language];
+    }
+    this.touch();
+  }
+
+  /** Sets the orientation of a menu; the anchor is adjusted to a valid value for it. */
+  setOrientation(node: MenuNode, value: MenuOrientation): void {
+    node.orientation = value;
+    node.anchor = anchorFor(value, node.anchor);
+    this.touch();
+  }
+
+  setAnchor(node: MenuNode, value: MenuAnchor): void {
+    node.anchor = value;
+    this.touch();
+  }
+
+  setSticky(node: MenuNode, value: boolean): void {
+    node.sticky = value;
+    this.touch();
+  }
+
+  setAlignment(node: MenuNode, value: MenuAlignment): void {
+    node.alignment = value;
+    this.touch();
+  }
+
+  setHSpace(node: MenuNode, value: number | string | null): void {
+    const spacing = Math.floor(Number(value));
+    if (Number.isFinite(spacing)) {
+      node.hspace = Math.min(100, Math.max(0, spacing));
+      this.touch();
+    }
+  }
+
+  setVSpace(node: MenuNode, value: number | string | null): void {
+    const spacing = Math.floor(Number(value));
+    if (Number.isFinite(spacing)) {
+      node.vspace = Math.min(100, Math.max(0, spacing));
+      this.touch();
+    }
+  }
+
+  /** Opens the preview window, or closes it when it is already open. */
+  togglePreview(): void {
+    this.previewOpen.update((open) => !open);
+  }
+
+  setPreviewWidth(value: number | string | null): void {
+    const width = Math.floor(Number(value));
+    if (Number.isFinite(width)) {
+      this.previewWidth.set(Math.min(4000, Math.max(200, width)));
+    }
+  }
+
+  setPreviewHeight(value: number | string | null): void {
+    const height = Math.floor(Number(value));
+    if (Number.isFinite(height)) {
+      this.previewHeight.set(Math.min(4000, Math.max(120, height)));
+    }
+  }
+
+  /** Sets the preview font size and stores it in the user interface file (default: not stored). */
+  setPreviewFontSize(value: number | string | null): void {
+    const size = Math.floor(Number(value));
+    if (!Number.isFinite(size)) {
+      return;
+    }
+    const clamped = Math.min(72, Math.max(6, size));
+    this.previewFontSize.set(clamped);
+    const meta = this.meta();
+    if (meta) {
+      if (clamped === DEFAULT_MENU_FONT_SIZE) {
+        delete meta.document.menuFontSize;
+      } else {
+        meta.document.menuFontSize = clamped;
+      }
+      this.touch();
+    }
+  }
+
+  setMaxDepth(value: number | string | null): void {
+    const depth = Math.floor(Number(value));
+    if (!Number.isFinite(depth) || depth < 1 || depth === this.tree().maxDepth) {
+      return;
+    }
+    this.tree().maxDepth = depth;
+    this.touch();
+  }
+
+  openNodeMenu(event: MouseEvent, node: MenuNode): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.select(node);
+    this.nodeMenu = { x: event.clientX, y: event.clientY, node };
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    this.nodeMenu = null;
+    if (this.pickerOpen && !(event.target as HTMLElement | null)?.closest?.('.mn-picker')) {
+      this.closePicker();
+    }
+  }
+
+  // -------------------------------------------------------------------------------- drag & drop
+
+  onMenuDragStart(event: DragEvent, node: MenuNode): void {
+    if (node.parentId == null) {
+      event.preventDefault();
+      return;
+    }
+    this.dragMenuId = node.id;
+    this.startDrag(event, node.label);
+  }
+
+  onMenuDragOver(event: DragEvent, target: MenuNode): void {
+    if (this.dragMenuId == null || !canMoveMenu(this.tree(), this.dragMenuId, target.id)) {
+      return; // not a menu, or it may not go there (itself, its own submenu, maximum depth)
+    }
+    event.preventDefault();
+    this.dropMenuId = target.id;
+  }
+
+  onMenuDrop(event: DragEvent, target: MenuNode): void {
+    const id = this.dragMenuId;
+    this.endDrag();
+    if (id == null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (moveMenu(this.tree(), id, target.id)) {
+      this.collapsed.delete(target.id);
+      this.touch();
+    }
+  }
+
+  onItemDragStart(event: DragEvent, position: number): void {
+    this.dragItem = position;
+    this.startDrag(event, String(position));
+  }
+
+  onItemDragOver(event: DragEvent, position: number): void {
+    if (this.dragItem == null) {
+      return;
+    }
+    event.preventDefault();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.dropItem = { index: position, after: event.clientY > rect.top + rect.height / 2 };
+  }
+
+  onItemDrop(event: DragEvent, node: MenuNode, position: number): void {
+    const from = this.dragItem;
+    const after = this.dropItem?.index === position && this.dropItem.after;
+    this.endDrag();
+    if (from == null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    let to = after ? position + 1 : position;
+    if (from < to) {
+      to--; // the dragged row is taken out first
+    }
+    if (moveMenuItem(node, from, to)) {
+      this.touch();
+    }
+  }
+
+  endDrag(): void {
+    this.dragItem = null;
+    this.dropItem = null;
+    this.dragMenuId = null;
+    this.dropMenuId = null;
+  }
+
+  private startDrag(event: DragEvent, text: string): void {
+    event.stopPropagation();
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', text); // Firefox starts a drag only with data
+    }
+  }
+
+  // -------------------------------------------------------------------------------- objects
+
+  /** All entries of the user interface that are shown in the GUI, in address order. */
+  private objects(): ObjectRow[] {
+    const meta = this.meta()!;
+    const language = this.shownLanguage();
+    const fallback = this.fallback();
+    const key = [meta.id, meta.revision, language, fallback].join('|');
+    if (this.objectCache.key !== key) {
+      const rows: ObjectRow[] = [];
+      for (const { address, object, sub } of metaEntries(meta.document)) {
+        if (!isHidden(object, sub)) {
+          rows.push(this.objectRow(meta.document, address, language, fallback));
+        }
+      }
+      this.objectCache = { key, rows };
+    }
+    return this.objectCache.rows;
+  }
+
+  private objectRow(document: DeviceDocument, address: MetaAddress, language: string, fallback: string): ObjectRow {
+    const key = formatMetaAddress(address);
+    const addressText = key.replace(/:00$/, '');
+    const entry = entryAt(document, address);
+    if (!entry) {
+      return { key, address, addressText: formatMetaAddress(address), name: '', text: '', exportOff: false, dangling: true, search: '' };
+    }
+    const object = document.objects.find((candidate) => candidate.index === address.index);
+    return {
+      key,
+      address,
+      addressText,
+      name: entry.name,
+      text: displayText(entry, 'label', language, fallback),
+      exportOff: isExportOff(entry) || (!!object && object !== entry && isExportOff(object)),
+      dangling: false,
+      search: [key, entry.name, ...Object.values(entry.texts)].join('\n').toLowerCase(),
+    };
+  }
+
+  /** Objects linked in the selected menu, in menu order. */
+  itemRows(): ObjectRow[] {
+    const meta = this.meta()!;
+    const language = this.shownLanguage();
+    const fallback = this.fallback();
+    return this.selectedNode().items.map((address) => this.objectRow(meta.document, address, language, fallback));
+  }
+
+  private allMatches(): ObjectRow[] {
+    const query = this.query.trim().toLowerCase();
+    return query ? this.objects().filter((row) => row.search.includes(query)) : this.objects();
+  }
+
+  matches(): ObjectRow[] {
+    return this.allMatches().slice(0, MATCH_LIMIT);
+  }
+
+  moreMatches(): boolean {
+    return this.allMatches().length > MATCH_LIMIT;
+  }
+
+  isLinked(node: MenuNode, address: MetaAddress): boolean {
+    return node.items.some((item) => sameAddress(item, address));
+  }
+
+  openPicker(): void {
+    this.pickerOpen = true;
+    this.activeMatch = 0;
+  }
+
+  closePicker(): void {
+    this.pickerOpen = false;
+    this.query = '';
+  }
+
+  /** Click on a match: adds it to the menu, or removes it when it is already linked; the list stays open for more. */
+  toggleMatch(node: MenuNode, match: ObjectRow): void {
+    const index = node.items.findIndex((item) => sameAddress(item, match.address));
+    if (index >= 0) {
+      this.removeItem(node, index);
+    } else {
+      this.add(node, [match.address]);
+    }
+  }
+
+  onPickerKey(event: KeyboardEvent, node: MenuNode): void {
+    const matches = this.matches();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.pickerOpen = true;
+      const next = this.activeMatch + (event.key === 'ArrowDown' ? 1 : -1);
+      this.activeMatch = Math.min(Math.max(next, 0), Math.max(matches.length - 1, 0));
+      setTimeout(() => this.host.nativeElement.querySelector('.mn-match.active')?.scrollIntoView({ block: 'nearest' }));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (this.pickerOpen && matches[this.activeMatch]) {
+        this.toggleMatch(node, matches[this.activeMatch]);
+      }
+    } else if (event.key === 'Escape') {
+      this.closePicker();
+    }
+  }
+
+  private add(node: MenuNode, addresses: MetaAddress[]): void {
+    if (addMenuItems(node, addresses) > 0) {
+      this.touch();
+    }
+  }
+
+  removeItem(node: MenuNode, position: number): void {
+    if (removeMenuItem(node, position)) {
+      this.touch();
+    }
+  }
+
+  /** Shows the object in the Localization tab. */
+  edit(row: ObjectRow): void {
+    const meta = this.meta();
+    if (!meta || row.dangling) {
+      return;
+    }
+    this.link.requestMetaSelection(meta.document, row.address);
+    this.showMeta.emit();
+  }
+
+  private touch(): void {
+    const meta = this.meta();
+    if (meta) {
+      this.store.touch(meta.id);
+    }
+  }
+}

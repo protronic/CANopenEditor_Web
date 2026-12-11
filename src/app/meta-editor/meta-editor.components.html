@@ -1,0 +1,359 @@
+
+    @if (meta(); as meta) {
+      <div class="meta">
+        <div class="meta-toolbar">
+          <span class="meta-title">
+            User interface <strong>{{ meta.fileName }}</strong>
+            @if (od(); as od) {
+              @if (od !== meta) { for {{ od.fileName }} }
+            } @else {
+              <span class="hint">(object dictionary {{ meta.document.textInfo.metaSource || '?' }} not open)</span>
+            }
+          </span>
+          <span class="meta-spacer"></span>
+          <label class="meta-inline">Show
+            <select [ngModel]="language" (ngModelChange)="language = $event">
+              @for (l of languages(); track l) { <option [value]="l">{{ l }}</option> }
+            </select>
+          </label>
+          <button type="button" [class.active]="view === 'entry'" (click)="view = 'entry'">Entry</button>
+          <button type="button" [class.active]="view === 'table'" (click)="view = 'table'">Table</button>
+          <button type="button" class="quiet" (click)="showIssues = !showIssues" [class.warn]="issues().length > 0">
+            Checks ({{ issues().length }})
+          </button>
+          <button type="button" class="quiet" (click)="openSettings()">Settings</button>
+          @if (od() && od() !== meta) {
+            <button type="button" class="quiet" (click)="sync()">Sync with OD</button>
+          }
+        </div>
+
+        @if (showIssues) {
+          <div class="meta-issues">
+            @for (issue of issues(); track $index) {
+              <button type="button" class="meta-issue" (click)="selectAddress(issue.address, true)">{{ issue.message }}</button>
+            } @empty {
+              <span class="hint">No findings.</span>
+            }
+          </div>
+        }
+
+        @if (view === 'entry') {
+          <div class="meta-body">
+            <div class="meta-list">
+              <input class="meta-filter" placeholder="Filter (address, name, text)" [(ngModel)]="filter" />
+              <div class="list-tools">
+                <button type="button" class="quiet" (click)="collapseAll()" [disabled]="filtering() || !canCollapse()"
+                        title="Show the objects without their sub entries">Collapse all</button>
+                <button type="button" class="quiet" (click)="expandAll()" [disabled]="filtering() || !collapsed.size"
+                        title="Show all sub entries">Expand all</button>
+                <span class="meta-spacer"></span>
+                <label class="inline-check" title="Also list the entries that are hidden (right-click in the object dictionary: Show/Hide)">
+                  <input type="checkbox" [ngModel]="showHidden" (ngModelChange)="setShowHidden($event)" />Show hidden entries ({{ hiddenCount() }})
+                </label>
+              </div>
+              <div class="meta-scroll">
+                <table>
+                  <thead><tr><th>Address</th><th>Name</th><th>{{ language }}</th><th class="access-col" title="Level a user needs to read / to write the entry on a display or web page (0: everyone, 2: highest)">Access</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th></tr></thead>
+                  <tbody>
+                    @for (row of rows(); track row.key) {
+                      <tr [class.selected]="isSelected(row.address)" [class.extra]="extra.has(row.key)" [class.sub]="row.isSub"
+                          [class.object]="!row.isSub" [class.head]="row.isHead" [class.off]="row.hidden"
+                          (click)="clickRow($event, row)" (contextmenu)="openRowMenu($event, row)">
+                        <td>
+                          @if (row.isHead) {
+                            <button type="button" class="twisty" (click)="toggle($event, row)" [disabled]="filtering()"
+                                    [attr.aria-expanded]="!isCollapsed(row)"
+                                    [title]="isCollapsed(row) ? 'Show the sub entries' : 'Hide the sub entries'">{{ isCollapsed(row) ? '▸' : '▾' }}</button>
+                          }{{ row.addressText }}@if (row.issue || (row.subIssue && isCollapsed(row))) {<span class="dot" title="See checks">●</span>}
+                        </td>
+                        <td>{{ row.name }}@if (row.isHead && isCollapsed(row)) {<small class="sub-count" title="Sub entries">{{ row.subCount }}</small>}@if (row.hiddenOwn) {<small class="off-tag">hidden</small>}</td>
+                        <td>{{ row.text }}</td>
+                        <td class="access-col">@if (row.access) {<span title="Level needed to read / to write">{{ row.access }}</span>}@else{<span class="access-none" title="Everyone may read and write (level 0)">·</span>}</td>
+                        <td class="export-col">@if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="meta-detail" (keydown)="onDetailKey($event)">
+              @if (entry(); as entry) {
+                @let pv = preview(entry);
+                <div class="entry-head">
+                  <div class="entry-title">
+                    <h3>{{ addressText() }} · {{ entry.name }}</h3>
+                    <small>{{ structureInfo(entry) }}</small>
+                  </div>
+                  <div class="entry-actions">
+                    @let shown = visibility();
+                    <label class="inline-check on-display" [title]="shown.hint">
+                      <input type="checkbox" [ngModel]="!isExportOff(entry)" (ngModelChange)="setFirmwareExport($event)" [disabled]="shown.inherited" />Export to firmware (meta.c)@if (extra.size) {<small>&nbsp;({{ extra.size + 1 }} entries)</small>}
+                    </label>
+                    <button type="button" class="quiet" (click)="step(-1)" [disabled]="!canStep(-1)" title="Previous entry (Alt+↑)" aria-label="Previous entry">‹</button>
+                    <button type="button" class="quiet" (click)="step(1)" [disabled]="!canStep(1)" title="Next entry (Alt+↓)" aria-label="Next entry">›</button>
+                    @if (canRemove()) {
+                      <button type="button" class="quiet" (click)="removeSelected()" title="This entry is not in the object dictionary">Remove entry</button>
+                    }
+                  </div>
+                </div>
+
+                @if (visibility().hidden) {
+                  <p class="off-note">{{ visibility().note }}</p>
+                }
+
+                @let access = accessInfo();
+                <div class="entry-access">
+                  <label class="inline-field" title="Level a user needs to see this entry on a display or web page. 0: everyone, 2: highest.">Read level
+                    <select [ngModel]="access.read" (ngModelChange)="setAccess('read', $event)">
+                      @for (option of access.readOptions; track option.value) {
+                        <option [value]="option.value">{{ option.label }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="inline-field" [title]="access.writeHint">Write level
+                    <select [ngModel]="access.write" (ngModelChange)="setAccess('write', $event)" [disabled]="!access.writable">
+                      @for (option of access.writeOptions; track option.value) {
+                        <option [value]="option.value">{{ option.label }}</option>
+                      }
+                    </select>
+                  </label>
+                  @if (extra.size) { <small>({{ extra.size + 1 }} entries)</small> }
+                  @if (access.note) { <small>{{ access.note }}</small> }
+                </div>
+
+                <div class="preview" [class.off]="visibility().hidden" [title]="'How the texts are shown in ' + language">
+                  <span class="preview-tag">Preview · {{ language }}</span>
+                  <div class="preview-row">
+                    @if (pv.label) {
+                      <strong [class.borrowed]="pv.labelFromFallback">{{ pv.label }}@if (pv.labelOverflow) {<span class="overflow" title="Longer than the maximum length">{{ pv.labelOverflow }}</span>}</strong>
+                    } @else {
+                      <em>no label</em>
+                    }
+                    @if (pv.labelFromFallback) { <small class="borrowed-note">from {{ fallback() }}</small> }
+                    <span class="preview-value">{{ pv.value }}</span>
+                  </div>
+                  @if (pv.tooltip) { <p>{{ pv.tooltip }}</p> }
+                </div>
+
+                @for (kind of kinds; track kind) {
+                  <section class="text-group">
+                    <header>
+                      <h4>{{ kindLabels[kind] }}</h4>
+                      @if (maxOf(kind)) { <small>max. {{ maxOf(kind) }} characters</small> }
+                      @if (kind === 'tooltip') {
+                        <label class="inline-check">
+                          <input type="checkbox" [ngModel]="entry.textExport.includes('tooltip')" (ngModelChange)="setTooltipExport(entry, $event)" />
+                          <span>Include in firmware</span>
+                        </label>
+                      }
+                      @if (kind === 'description') { <small>Not included in firmware.</small> }
+                      @if (kind === 'unit') {
+                        <label class="inline-field">Multiplier
+                          <input class="short" [ngModel]="entry.multiplier" (ngModelChange)="setMultiplier(entry, $event)" placeholder="1"
+                                 [class.long]="!multiplierValid(entry)" />
+                        </label>
+                        <small>{{ valueHint(entry) }}</small>
+                      }
+                    </header>
+                    <div class="lang-grid">
+                      @for (l of languages(); track l) {
+                        <div class="lang-field" [class.multiline]="isMultiline(kind)" [class.long]="tooLong(entry, kind, l)"
+                             [class.missing]="isMissing(entry, kind, l)">
+                          <span class="lang-tag" [class.fallback]="l === fallback()" [title]="l === fallback() ? 'Fallback language' : ''">{{ l }}</span>
+                          @if (isMultiline(kind)) {
+                            <textarea [rows]="rowsFor(entry, kind, l)" [ngModel]="text(entry, kind, l)" (ngModelChange)="setEntryText(entry, kind, l, $event)"
+                                      [placeholder]="placeholderFor(entry, kind, l)" [attr.aria-label]="kindLabels[kind] + ' ' + l"></textarea>
+                          } @else {
+                            <input [ngModel]="text(entry, kind, l)" (ngModelChange)="setEntryText(entry, kind, l, $event)"
+                                   [placeholder]="placeholderFor(entry, kind, l)" [attr.aria-label]="kindLabels[kind] + ' ' + l" />
+                          }
+                          @if (canCopyFallback(entry, kind, l)) {
+                            <button type="button" class="copy" (click)="copyFallback(entry, kind, l)" [title]="'Start with the ' + fallback() + ' text'">= {{ fallback() }}</button>
+                          } @else if (maxOf(kind) && length(entry, kind, l) > 0) {
+                            <small class="count">{{ length(entry, kind, l) }}/{{ maxOf(kind) }}</small>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </section>
+                }
+
+                <section class="text-group">
+                  <header>
+                    <h4>Value texts</h4>
+                    <small>for values with a meaning, e.g. 0 = Off, 1 = On</small>
+                  </header>
+                  @if (valueRows.length) {
+                    <table class="meta-texts">
+                      <thead>
+                        <tr>
+                          <th>Value</th>
+                          @for (l of languages(); track l) { <th>{{ l }}</th> }
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of valueRows; track $index; let i = $index) {
+                          <tr>
+                            <td><input class="short" [ngModel]="row.value" (ngModelChange)="setRowValue(entry, i, $event)" [class.long]="!validValue(i)" aria-label="Value" /></td>
+                            @for (l of languages(); track l) {
+                              <td>
+                                <input [ngModel]="row.texts[l] || ''" (ngModelChange)="setRowText(entry, i, l, $event)"
+                                       [placeholder]="l !== fallback() ? (row.texts[fallback()] || '') : ''"
+                                       [class.long]="rowTooLong(row, l)" [attr.aria-label]="'Text ' + l" />
+                              </td>
+                            }
+                            <td><button type="button" class="quiet" (click)="removeRow(entry, i)" title="Remove" aria-label="Remove value">×</button></td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
+                  <div class="row-actions">
+                    <button type="button" class="quiet" (click)="addRow(entry)">Add value</button>
+                    @if (valueLists().length) {
+                      <select class="use-list" (change)="useValueList(entry, $event)" aria-label="Use the value texts of another entry">
+                        <option value="">Use the value texts of…</option>
+                        @for (list of valueLists(); track $index; let i = $index) {
+                          <option [value]="i">{{ list.label }}</option>
+                        }
+                      </select>
+                    }
+                    @if (extra.size && valueRows.length) {
+                      <button type="button" class="quiet" (click)="copyValuesToSelection(entry)">Copy to {{ extra.size }} selected</button>
+                    }
+                  </div>
+                </section>
+
+                <section class="text-group">
+                  <header>
+                    <h4>Used by</h4>
+                  </header>
+                  <div class="meta-used">
+                    @if (od(); as od) {
+                      @for (user of users(); track $index) {
+                        <button type="button" class="quiet" (click)="showInOd(user.object, user.sub)" title="Show in the object dictionary">
+                          {{ userAddress(user.object, user.sub) }} {{ (user.sub ?? user.object).name }}
+                        </button>
+                      } @empty {
+                        <span class="hint">No entry of {{ od.fileName }} uses these texts.</span>
+                      }
+                    } @else {
+                      <span class="hint">Open the object dictionary to see where the texts are used.</span>
+                    }
+                  </div>
+                </section>
+              } @else {
+                <p class="hint">Select an entry.</p>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="meta-table">
+            <div class="meta-toolbar">
+              <label class="meta-inline">Text
+                <select [(ngModel)]="tableKind">
+                  @for (kind of kinds; track kind) { <option [value]="kind">{{ kindLabels[kind] }}</option> }
+                </select>
+              </label>
+              <label class="od-check"><input type="checkbox" [(ngModel)]="onlyMissing" /><span>Only missing translations</span></label>
+              <label class="od-check" title="Also list the entries that are not shown on the display">
+                <input type="checkbox" [ngModel]="showHidden" (ngModelChange)="setShowHidden($event)" /><span>Show hidden entries ({{ hiddenCount() }})</span>
+              </label>
+              <input class="meta-filter" placeholder="Filter" [(ngModel)]="filter" />
+            </div>
+            <div class="meta-scroll">
+              <table class="meta-texts">
+                <thead>
+                  <tr>
+                    <th>Address</th><th>Name</th>
+                    @for (l of languages(); track l) { <th>{{ l }}</th> }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of tableRows(); track row.key) {
+                    <tr [class.sub]="row.isSub" [class.object]="!row.isSub" [class.head]="row.isHead" [class.off]="row.hidden"
+                        (contextmenu)="openRowMenu($event, row)">
+                      <td>{{ row.addressText }}</td>
+                      <td>{{ row.name }}@if (row.hiddenOwn) {<small class="off-tag">hidden</small>}</td>
+                      @for (l of languages(); track l) {
+                        <td>
+                          <input [ngModel]="text(row.entry, tableKind, l)" (ngModelChange)="setEntryText(row.entry, tableKind, l, $event)"
+                                 [class.long]="tooLong(row.entry, tableKind, l)" />
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <section class="empty meta-empty">
+        <h2>User interface</h2>
+        <p>Labels for touch displays, tooltips and descriptions for web pages, units, value texts and multipliers,
+           in several languages. They are kept in a <strong>user interface file</strong> ({{ metaFileHint() }}): a copy of
+           this object dictionary that holds the texts. The firmware gets them as <code>meta.c</code> / <code>meta.h</code>.</p>
+        <div class="actions">
+          <button type="button" (click)="openCreate()">Create user interface from OD</button>
+          <button type="button" class="quiet" (click)="openMetaFile()">Open user interface...</button>
+        </div>
+        <input #metaPicker hidden type="file" accept=".xui,.xdd,application/xml" (change)="openMetaFromInput($event)" />
+      </section>
+    }
+
+    @if (createOpen) {
+      <div class="modal-back">
+        <form class="modal" appDraggable (submit)="create($event)">
+          <h3>Create user interface</h3>
+          <label class="od-line"><span>Objects</span>
+            <select [(ngModel)]="createFrom" name="from">
+              <option [ngValue]="fromManufacturer">From 0x2000 (manufacturer and profile)</option>
+              <option [ngValue]="0">All objects</option>
+            </select>
+          </label>
+          <label class="od-line"><span>Languages</span><input [(ngModel)]="createLanguages" name="languages" placeholder="de, en" /></label>
+          <label class="od-line"><span>Fallback</span><input [(ngModel)]="createFallback" name="fallback" placeholder="de" /></label>
+          <label class="od-line"><span>OD language</span><input [(ngModel)]="createSource" name="source" placeholder="en" /></label>
+          <label class="od-line"><span>Max. label</span><input type="number" min="0" [(ngModel)]="createLabelLength" name="labelLength" /></label>
+          <p class="hint">Names and descriptions of the object dictionary prefill label and description in the OD language.
+            Labels longer than the maximum are reported in the checks (0: any length); change it later in Settings.</p>
+          <div class="modal-actions">
+            <button type="submit">Create</button>
+            <span class="modal-spacer"></span>
+            <button type="button" class="quiet" (click)="createOpen = false">Cancel</button>
+          </div>
+        </form>
+      </div>
+    }
+
+    @if (settingsOpen) {
+      <div class="modal-back">
+        <form class="modal" appDraggable (submit)="saveSettings($event)">
+          <h3>User interface settings</h3>
+          <label class="od-line"><span>Languages</span><input [(ngModel)]="settingsLanguages" name="languages" placeholder="de, en" /></label>
+          <label class="od-line"><span>Fallback</span><input [(ngModel)]="settingsFallback" name="fallback" /></label>
+          @for (kind of lengthKinds; track kind) {
+            <label class="od-line"><span>Max. {{ kind }}</span><input type="number" min="0" [(ngModel)]="settingsLengths[kind]" [name]="'len-' + kind" /></label>
+          }
+          <label class="od-line"><span>OD file</span><input [(ngModel)]="settingsSource" name="source" placeholder="device.xdd" /></label>
+          <p class="hint">Maximum lengths are used for warnings, 0 means unlimited.</p>
+          <div class="modal-actions">
+            <button type="submit">OK</button>
+            <span class="modal-spacer"></span>
+            <button type="button" class="quiet" (click)="settingsOpen = false">Cancel</button>
+          </div>
+        </form>
+      </div>
+    }
+
+    @if (menu; as menu) {
+      <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
+        <button type="button" (click)="setRowHidden(false)" [disabled]="!canShow()">Show</button>
+        <button type="button" (click)="setRowHidden(true)" [disabled]="!canHide()">Hide</button>
+      </div>
+    }
+  

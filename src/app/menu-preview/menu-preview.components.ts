@@ -9,10 +9,10 @@
 */
 
 import { Component, ElementRef, computed, inject, input, model, output, signal } from '@angular/core';
-import { OpenDevice, ProjectStore } from './state/project.store';
-import { MENU_ROOT_ID, MenuNode, findMenu, menuNodes } from './xdd/menu';
-import { fallbackOf, languagesOf } from './xdd/meta';
-import { MenuPreviewPaneComponent, PreviewRow } from './menu-preview-pane.component';
+import { OpenDevice, ProjectStore } from '../state/project.store';
+import { MENU_ROOT_ID, MenuNode, findMenu, menuNodes } from '../xdd/menu';
+import { fallbackOf, languagesOf } from '../xdd/meta';
+import { MenuPreviewPaneComponent, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 
 /**
  * Preview of the menu structure as it appears on the display: a floating window in which the menus
@@ -23,56 +23,8 @@ import { MenuPreviewPaneComponent, PreviewRow } from './menu-preview-pane.compon
   selector: 'app-menu-preview',
   standalone: true,
   imports: [MenuPreviewPaneComponent],
-  template: `
-    <div class="pv-window" [class.light]="!dark()" [style.left.px]="x()" [style.top.px]="y()"
-         [style.width.px]="width()" [style.height.px]="height()">
-      <div class="pv-titlebar" (pointerdown)="startMove($event)">
-        <span class="pv-title">Display preview</span>
-        <button type="button" class="pv-theme" (click)="dark.set(!dark())"
-                [title]="dark() ? 'Switch to the light layout' : 'Switch to the dark layout'">{{ dark() ? 'Light' : 'Dark' }}</button>
-        <button type="button" class="pv-close" (click)="closed.emit()" title="Close the preview" aria-label="Close preview">×</button>
-      </div>
-      <div class="pv-screen" [style.font-size.px]="fontSize()">
-        <div class="pv-head">
-          <button type="button" class="pv-back" (click)="back()" [disabled]="currentId() === rootId" title="Back to the parent menu">◂</button>
-          <span class="pv-path">{{ path() }}</span>
-        </div>
-        @if (currentNode(); as node) {
-          <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
-                                 (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)" />
-        }
-      </div>
-      <div class="pv-status">{{ status() }}</div>
-    </div>
-  `,
-  styles: [`
-    .pv-window { position: fixed; z-index: 40; display: flex; flex-direction: column;
-      border: 1px solid var(--line); border-radius: 8px;
-      background: var(--panel); box-shadow: 0 12px 32px rgb(28 36 34 / 28%); overflow: hidden; user-select: none; -webkit-user-select: none; }
-    .pv-titlebar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.4rem; padding: 0.3rem 0.5rem; background: #efe9de;
-      border-bottom: 1px solid var(--line); cursor: move; touch-action: none; }
-    .pv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; }
-    .pv-theme { flex: none; padding: 0.1rem 0.45rem; border: 1px solid var(--line); border-radius: 4px; background: transparent;
-      font-size: 0.72rem; color: var(--muted); cursor: pointer; }
-    .pv-theme:hover { color: var(--teal); border-color: var(--teal); }
-    .pv-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px; background: transparent;
-      font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
-    .pv-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
-    .pv-screen { --pv-bg: #20302c; --pv-ink: #e8f2ec; --pv-line: rgb(232 242 236 / 18%); --pv-row-line: rgb(232 242 236 / 8%);
-      --pv-hover: rgb(232 242 236 / 10%); --pv-frame: #101a17;
-      flex: 1; min-height: 0; margin: 0.45rem; display: flex; flex-direction: column;
-      background: var(--pv-bg); color: var(--pv-ink); border: 2px solid var(--pv-frame); border-radius: 6px; overflow: hidden; }
-    .pv-window.light .pv-screen { --pv-bg: #f6f2e9; --pv-ink: #1c2422; --pv-line: rgb(28 36 34 / 15%); --pv-row-line: rgb(28 36 34 / 8%);
-      --pv-hover: rgb(28 36 34 / 8%); --pv-frame: #cfc7b6; }
-    .pv-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--pv-line); }
-    .pv-back { flex: none; width: 1.6rem; height: 1.4rem; padding: 0; border: 1px solid var(--pv-line); border-radius: 4px;
-      background: transparent; color: inherit; cursor: pointer; }
-    .pv-back:disabled { opacity: 0.35; cursor: default; }
-    .pv-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82em; font-weight: 600; }
-    .pv-status { margin: 0 0.45rem 0.35rem; padding: 0.25rem 0.2rem 0; border-top: 1px solid var(--line); font-size: 0.72rem;
-      font-family: var(--mono); color: var(--muted);
-      min-height: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  `],
+  templateUrl: './menu-preview.components.html',
+  styleUrl: './menu-preview.components.scss',
 })
 export class MenuPreviewComponent {
   /** Device whose menu structure is simulated. */

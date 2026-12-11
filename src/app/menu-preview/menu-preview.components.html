@@ -1,0 +1,22 @@
+
+    <div class="pv-window" [class.light]="!dark()" [style.left.px]="x()" [style.top.px]="y()"
+         [style.width.px]="width()" [style.height.px]="height()">
+      <div class="pv-titlebar" (pointerdown)="startMove($event)">
+        <span class="pv-title">Display preview</span>
+        <button type="button" class="pv-theme" (click)="dark.set(!dark())"
+                [title]="dark() ? 'Switch to the light layout' : 'Switch to the dark layout'">{{ dark() ? 'Light' : 'Dark' }}</button>
+        <button type="button" class="pv-close" (click)="closed.emit()" title="Close the preview" aria-label="Close preview">×</button>
+      </div>
+      <div class="pv-screen" [style.font-size.px]="fontSize()">
+        <div class="pv-head">
+          <button type="button" class="pv-back" (click)="back()" [disabled]="currentId() === rootId" title="Back to the parent menu">◂</button>
+          <span class="pv-path">{{ path() }}</span>
+        </div>
+        @if (currentNode(); as node) {
+          <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
+                                 (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)" />
+        }
+      </div>
+      <div class="pv-status">{{ status() }}</div>
+    </div>
+  

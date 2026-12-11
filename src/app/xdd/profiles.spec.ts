@@ -1,11 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry, findObject } from '../model/device';
+import { readFixture } from './spec-fixtures';
 import { parseXdd } from './xdd-codec';
 import { buildInsertRows, insertSelected, parseOffsets } from './profiles';
 
-const ds301 = parseXdd(readFileSync(resolve(process.cwd(), '../EDSEditorGUI/Profiles/DS301_profile.xpd'), 'utf8'));
+// from a sibling checkout of the desktop CANopenEditor; the suite needing it is skipped without it
+const ds301Source = readFixture(resolve(process.cwd(), '../EDSEditorGUI/Profiles/DS301_profile.xpd'));
+const ds301 = ds301Source ? parseXdd(ds301Source) : null;
 
 describe('profile offsets', () => {
   it('reads a single offset, a hex offset and a range', () => {
@@ -18,13 +20,13 @@ describe('profile offsets', () => {
   });
 });
 
-describe('profile insert', () => {
+describe.skipIf(ds301 == null)('profile insert', () => {
   it('reads the DS301 profile and inserts objects that are not already present', () => {
-    expect(ds301.objects.length).toBeGreaterThan(10);
+    expect(ds301!.objects.length).toBeGreaterThan(10);
     const target = createEmptyDocument();
     target.objects.push(createEntry({ index: 0x1000, name: 'Device type' }));
     const rows = buildInsertRows(
-      [{ name: 'DS301_profile.xpd', document: ds301 }],
+      [{ name: 'DS301_profile.xpd', document: ds301! }],
       target,
       [0],
       new Map(),
@@ -34,7 +36,7 @@ describe('profile insert', () => {
     expect(deviceType?.selected).toBe(false);
     expect(deviceType?.conflict).toBe(true);
     const inserted = insertSelected(target, rows);
-    expect(inserted).toBe(ds301.objects.length - 1);
+    expect(inserted).toBe(ds301!.objects.length - 1);
     expect(findObject(target, 0x1000)?.name).toBe('Device type');
     expect(findObject(target, 0x1018)?.objectType).toBe('RECORD');
     expect(findObject(target, 0x1018)?.subObjects.length).toBeGreaterThan(0);

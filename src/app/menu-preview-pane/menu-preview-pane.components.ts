@@ -9,9 +9,9 @@
 */
 
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { DeviceDocument, OdEntry } from './model/device';
-import { OpenDevice, ProjectStore } from './state/project.store';
-import { MenuNode, anchorFor, findMenu } from './xdd/menu';
+import { DeviceDocument, OdEntry } from '../model/device';
+import { OpenDevice, ProjectStore } from '../state/project.store';
+import { MenuNode, anchorFor, findMenu } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -19,10 +19,11 @@ import {
   fallbackOf,
   formatMetaAddress,
   isValidMultiplier,
+  numberOf,
   languagesOf,
   usedBy,
   valueTexts,
-} from './xdd/meta';
+} from '../xdd/meta';
 
 /** One row of the simulated display: a submenu to enter or a linked object to select. */
 export interface PreviewRow {
@@ -46,100 +47,8 @@ export interface PreviewRow {
   selector: 'app-menu-preview-pane',
   standalone: true,
   imports: [MenuPreviewPaneComponent],
-  template: `
-    @if (shown(); as node) {
-      <div class="pane" [class.sticky]="sticky()"
-           [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''">
-        @if (sticky()) {
-          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'" [class]="'align-' + alignment()"
-               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
-            @for (row of rows(); track $index; let i = $index) {
-              <button type="button" class="pv-row" [class.pv-selected]="row.kind === 'menu' && activeId() === row.node?.id"
-                      [class.pv-item]="row.kind === 'item'" [class.pv-dangling]="row.dangling" (click)="clickBarRow(i)">
-                @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
-                } @else {
-                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
-                }
-              </button>
-            } @empty {
-              <div class="pv-empty">Empty menu</div>
-            }
-          </div>
-          @if (activeChild(); as child) {
-            <div class="pv-content" [style]="contentMarginStyle()">
-              <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()"
-                                     (selectedItem)="selectedItem.emit($event)" />
-            </div>
-          } @else {
-            <div class="pv-content"><div class="pv-empty">No submenu</div></div>
-          }
-        } @else {
-          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()" [class]="'align-' + alignment()"
-               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
-            @for (row of rows(); track $index; let i = $index) {
-              <button type="button" class="pv-row" [class.pv-selected]="selected() === i" [class.pv-item]="row.kind === 'item'"
-                      [class.pv-dangling]="row.dangling" (click)="clickRow(i)">
-                @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
-                } @else {
-                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
-                }
-              </button>
-            } @empty {
-              <div class="pv-empty">Empty menu</div>
-            }
-          </div>
-        }
-      </div>
-    }
-  `,
-  styles: [`
-    :host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    /* sticky: the entry bar stays shown; the content of the selected submenu is placed around it
-       according to the anchor: top: below, bottom: above, left: to the right, right: to the left */
-    .pane.sticky { flex-direction: row; }
-    .pane.sticky.anchor-top { flex-direction: column; }
-    .pane.sticky.anchor-bottom { flex-direction: column-reverse; }
-    .pane.sticky.anchor-left { flex-direction: row; }
-    .pane.sticky.anchor-right { flex-direction: row-reverse; }
-    .pv-list.pv-bar { flex: none; max-height: 45%; }
-    .pane.sticky.anchor-left .pv-list.pv-bar, .pane.sticky.anchor-right .pv-list.pv-bar { max-height: none; max-width: 45%; }
-    .pv-content { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--pv-line); }
-    /* spacing between the single entries, from the second entry on so the first stays at the top/left:
-       vertical distance when stacked (vertical), horizontal when in a row (horizontal) */
-    .pv-list:not(.horizontal) .pv-row + .pv-row { margin-top: var(--pv-vspace, 0px); }
-    .pv-list.horizontal .pv-row + .pv-row { margin-left: var(--pv-hspace, 0px); }
-    /* alignment of the entries along the orientation axis: end (bottom/right), center, or fit
-       (distributed over the whole list area, replacing the fixed entry spacing) */
-    .pv-list.align-end { justify-content: flex-end; }
-    .pv-list.align-center { justify-content: center; }
-    .pv-list.align-fit { justify-content: space-between; }
-    .pv-list.align-fit .pv-row + .pv-row { margin-top: 0; margin-left: 0; }
-    /* the border between the entry bar and the nested content; the margin itself is set inline
-       (contentMarginStyle), on the cross axis of the orientation */
-    .pane.sticky.anchor-left .pv-content { border-top: 0; border-left: 1px solid var(--pv-line); }
-    .pane.sticky.anchor-right .pv-content { border-top: 0; border-right: 1px solid var(--pv-line); }
-    .pane.sticky.anchor-bottom .pv-content { border-top: 0; border-bottom: 1px solid var(--pv-line); }
-    .pv-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-    .pv-list.horizontal { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
-    .pv-list.horizontal .pv-row { width: auto; border-bottom: 0; border-right: 1px solid var(--pv-row-line); }
-    /* the anchor acts on the cross axis: vertical (top/bottom) when the entries lie in a row, horizontal (left/right) when stacked */
-    .pv-list.horizontal.anchor-end { align-content: flex-end; }
-    .pv-list:not(.horizontal).anchor-end { align-items: flex-end; }
-    /* in the vertical layout the anchor applies to the submenus only; data objects stay left aligned */
-    .pv-list:not(.horizontal).anchor-end .pv-item { align-self: flex-start; }
-    .pv-row { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; padding: 0.3rem 0.6rem; border: 0;
-      background: transparent; color: inherit; font-size: 0.85em; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
-    .pv-row:hover { background: var(--pv-hover); }
-    .pv-row.pv-selected { background: var(--teal); color: #fff; }
-    .pv-row.pv-dangling .pv-label { font-style: italic; opacity: 0.6; }
-    .pv-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pv-enter { flex: none; opacity: 0.7; }
-    .pv-value { flex: none; font-family: var(--mono); font-size: 0.68em; opacity: 0.65; }
-    .pv-empty { padding: 0.8rem 0.6rem; font-size: 0.8em; font-style: italic; opacity: 0.6; }
-  `],
+  templateUrl: './menu-preview-pane.components.html',
+  styleUrl: './menu-preview-pane.components.scss',
 })
 export class MenuPreviewPaneComponent {
   /** Menu this pane is rooted at. */
@@ -375,13 +284,4 @@ export class MenuPreviewPaneComponent {
     }
     return source.defaultValue + (unit ? ' ' + unit : '');
   }
-}
-
-/** Number of a stored value text; null if it is not a number. */
-function numberOf(text: string): number | null {
-  if (!text) {
-    return null;
-  }
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
 }

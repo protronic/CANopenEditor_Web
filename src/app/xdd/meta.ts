@@ -321,6 +321,15 @@ export function isValidMultiplier(text: string): boolean {
   return text === '' || /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text.trim());
 }
 
+/** Number of a stored value text; null if it is empty or not a number. */
+export function numberOf(text: string | null | undefined): number | null {
+  if (!text || text.trim() === '') {
+    return null;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // access levels
 
