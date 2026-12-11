@@ -175,7 +175,15 @@ const MATCH_LIMIT = 100;
                 </select>
               </label>
               <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
-                <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" /> Sticky
+                Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
+              </label>
+              <label class="mn-inline" title="Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky">HSpace
+                <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.hspace" (ngModelChange)="setHSpace(node, $event)"
+                       aria-label="Horizontal spacing in pixels" />
+              </label>
+              <label class="mn-inline" title="Vertical spacing in pixels: between the entries when vertical, to the nested content when horizontal and sticky">VSpace
+                <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.vspace" (ngModelChange)="setVSpace(node, $event)"
+                       aria-label="Vertical spacing in pixels" />
               </label>
             </div>
 
@@ -515,6 +523,22 @@ export class MenuEditorComponent {
   setSticky(node: MenuNode, value: boolean): void {
     node.sticky = value;
     this.touch();
+  }
+
+  setHSpace(node: MenuNode, value: number | string | null): void {
+    const spacing = Math.floor(Number(value));
+    if (Number.isFinite(spacing)) {
+      node.hspace = Math.min(100, Math.max(0, spacing));
+      this.touch();
+    }
+  }
+
+  setVSpace(node: MenuNode, value: number | string | null): void {
+    const spacing = Math.floor(Number(value));
+    if (Number.isFinite(spacing)) {
+      node.vspace = Math.min(100, Math.max(0, spacing));
+      this.touch();
+    }
   }
 
   /** Opens the preview window, or closes it when it is already open. */

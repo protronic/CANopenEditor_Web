@@ -48,9 +48,11 @@ export interface PreviewRow {
   imports: [MenuPreviewPaneComponent],
   template: `
     @if (shown(); as node) {
-      <div class="pane" [class.sticky]="node.sticky" [class]="node.sticky ? 'anchor-' + anchorName() : ''">
-        @if (node.sticky) {
-          <div class="pv-list pv-bar" [class.horizontal]="node.orientation === 'horizontal'">
+      <div class="pane" [class.sticky]="sticky()"
+           [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''">
+        @if (sticky()) {
+          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'"
+               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
             @for (row of rows(); track $index; let i = $index) {
               <button type="button" class="pv-row" [class.pv-selected]="row.kind === 'menu' && activeId() === row.node?.id"
                       [class.pv-item]="row.kind === 'item'" [class.pv-dangling]="row.dangling" (click)="clickBarRow(i)">
@@ -65,7 +67,7 @@ export interface PreviewRow {
             }
           </div>
           @if (activeChild(); as child) {
-            <div class="pv-content">
+            <div class="pv-content" [style]="contentMarginStyle()">
               <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()"
                                      (selectedItem)="selectedItem.emit($event)" />
             </div>
@@ -73,7 +75,8 @@ export interface PreviewRow {
             <div class="pv-content"><div class="pv-empty">No submenu</div></div>
           }
         } @else {
-          <div class="pv-list" [class.horizontal]="node.orientation === 'horizontal'" [class.anchor-end]="anchorEnd()">
+          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()"
+               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
             @for (row of rows(); track $index; let i = $index) {
               <button type="button" class="pv-row" [class.pv-selected]="selected() === i" [class.pv-item]="row.kind === 'item'"
                       [class.pv-dangling]="row.dangling" (click)="clickRow(i)">
@@ -104,9 +107,15 @@ export interface PreviewRow {
     .pv-list.pv-bar { flex: none; max-height: 45%; }
     .pane.sticky.anchor-left .pv-list.pv-bar, .pane.sticky.anchor-right .pv-list.pv-bar { max-height: none; max-width: 45%; }
     .pv-content { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--pv-line); }
-    .pane.sticky.anchor-bottom .pv-content { border-top: 0; border-bottom: 1px solid var(--pv-line); }
+    /* spacing between the single entries, from the second entry on so the first stays at the top/left:
+       vertical distance when stacked (vertical), horizontal when in a row (horizontal) */
+    .pv-list:not(.horizontal) .pv-row + .pv-row { margin-top: var(--pv-vspace, 0px); }
+    .pv-list.horizontal .pv-row + .pv-row { margin-left: var(--pv-hspace, 0px); }
+    /* the border between the entry bar and the nested content; the margin itself is set inline
+       (contentMarginStyle), on the cross axis of the orientation */
     .pane.sticky.anchor-left .pv-content { border-top: 0; border-left: 1px solid var(--pv-line); }
     .pane.sticky.anchor-right .pv-content { border-top: 0; border-right: 1px solid var(--pv-line); }
+    .pane.sticky.anchor-bottom .pv-content { border-top: 0; border-bottom: 1px solid var(--pv-line); }
     .pv-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
     .pv-list.horizontal { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
     .pv-list.horizontal .pv-row { width: auto; border-bottom: 0; border-right: 1px solid var(--pv-row-line); }
@@ -209,18 +218,58 @@ export class MenuPreviewPaneComponent {
 
   /** The submenu selected in the bar of a sticky pane. */
   readonly activeChild = computed<MenuNode | null>(() => {
+    this.revision();
     const node = this.shown();
     return node ? node.children.find((child) => child.id === this.activeId()) ?? null : null;
   });
 
   /** Normalized anchor of the shown menu. */
   readonly anchorName = computed(() => {
+    this.revision();
     const node = this.shown();
     return node ? anchorFor(node.orientation, node.anchor) : 'left';
   });
 
+  // the menu objects are mutated in place and shown() returns the same reference, so each of these
+  // reads the revision itself to re-evaluate on every change
+  readonly sticky = computed(() => {
+    this.revision();
+    return this.shown()?.sticky ?? false;
+  });
+  readonly orientation = computed(() => {
+    this.revision();
+    return this.shown()?.orientation ?? 'vertical';
+  });
+  readonly hspace = computed(() => {
+    this.revision();
+    return this.shown()?.hspace ?? 0;
+  });
+  readonly vspace = computed(() => {
+    this.revision();
+    return this.shown()?.vspace ?? 0;
+  });
+
+  /**
+   * Margin between the entry bar and the nested content of a sticky menu, on the cross axis of the
+   * orientation: horizontal (hspace) when the entries are stacked (vertical), vertical (vspace) when
+   * they lie in a row (horizontal).
+   */
+  readonly contentMarginStyle = computed<Record<string, string>>(() => {
+    this.revision();
+    const node = this.shown();
+    if (!node?.sticky) {
+      return {} as Record<string, string>;
+    }
+    const anchor = anchorFor(node.orientation, node.anchor);
+    if (node.orientation === 'vertical') {
+      return (anchor === 'right' ? { 'margin-right': `${this.hspace()}px` } : { 'margin-left': `${this.hspace()}px` }) as Record<string, string>;
+    }
+    return (anchor === 'bottom' ? { 'margin-bottom': `${this.vspace()}px` } : { 'margin-top': `${this.vspace()}px` }) as Record<string, string>;
+  });
+
   /** True when the anchor of the shown menu points to the end side (bottom in horizontal, right in vertical layout). */
   readonly anchorEnd = computed(() => {
+    this.revision();
     const node = this.shown();
     if (!node) {
       return false;

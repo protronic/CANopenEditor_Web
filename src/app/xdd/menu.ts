@@ -35,6 +35,12 @@ export function anchorFor(orientation: MenuOrientation, anchor: MenuAnchor): Men
   return orientation === 'horizontal' ? (anchor === 'bottom' ? 'bottom' : 'top') : (anchor === 'right' ? 'right' : 'left');
 }
 
+/** Spacing read from a stored value: an integer between 0 and 100, else the fallback. */
+function readSpace(value: unknown, fallback: number): number {
+  const size = Number(value);
+  return Number.isInteger(size) && size >= 0 && size <= 100 ? size : fallback;
+}
+
 const MENU_PROPERTY_PREFIX = 'CO_menu:';
 const MENU_LABEL_PROPERTY_PREFIX = 'CO_menuLabel:';
 const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
@@ -42,6 +48,10 @@ const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
 export const MENU_FONT_SIZE_PROPERTY = 'CO_menuFontSize';
 /** Default font size of the menu preview in pixels. */
 export const DEFAULT_MENU_FONT_SIZE = 16;
+/** Default horizontal spacing in pixels: between entries (horizontal layout) or to nested entries (vertical layout, sticky). */
+export const DEFAULT_MENU_HSPACE = 0;
+/** Default vertical spacing in pixels: between entries (vertical layout) or to nested entries (horizontal layout, sticky). */
+export const DEFAULT_MENU_VSPACE = 0;
 
 /** The font size as a property of the user interface file; empty when the default is used. */
 export function fontSizeProperties(document: DeviceDocument): [string, string][] {
@@ -72,6 +82,10 @@ export interface MenuNode {
   anchor: MenuAnchor;
   /** True: the preview keeps showing this menu when one of its submenus is selected. */
   sticky: boolean;
+  /** Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky. */
+  hspace: number;
+  /** Vertical spacing in pixels: between the entries when vertical, to the nested content when horizontal and sticky. */
+  vspace: number;
 }
 
 export interface MenuTree {
@@ -86,6 +100,7 @@ export function createMenuTree(): MenuTree {
     root: {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
       orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false,
+      hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE,
     },
     maxDepth: DEFAULT_MENU_DEPTH,
   };
@@ -96,6 +111,7 @@ export function isMenuEmpty(tree: MenuTree): boolean {
   const root = tree.root;
   return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
     && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky
+    && root.hspace === DEFAULT_MENU_HSPACE && root.vspace === DEFAULT_MENU_VSPACE
     && tree.maxDepth === DEFAULT_MENU_DEPTH;
 }
 
@@ -157,6 +173,8 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     orientation: DEFAULT_MENU_ORIENTATION,
     anchor: DEFAULT_MENU_ANCHOR,
     sticky: false,
+    hspace: DEFAULT_MENU_HSPACE,
+    vspace: DEFAULT_MENU_VSPACE,
   };
   parent.children.push(node);
   return node;
@@ -283,6 +301,8 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       orientation: node.orientation,
       anchor: node.anchor,
       sticky: node.sticky,
+      hspace: node.hspace,
+      vspace: node.vspace,
     };
     properties.push([MENU_PROPERTY_PREFIX + node.id, JSON.stringify(value)]);
     for (const language of Object.keys(node.labels).sort()) {
@@ -315,7 +335,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; hspace?: unknown; vspace?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -332,11 +352,15 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
     const orientation: MenuOrientation = data.orientation === 'horizontal' ? 'horizontal' : DEFAULT_MENU_ORIENTATION;
     const anchor: MenuAnchor = ['left', 'right', 'top', 'bottom'].includes(String(data.anchor))
       ? (data.anchor as MenuAnchor) : DEFAULT_MENU_ANCHOR;
+    const hspace = readSpace(data.hspace, DEFAULT_MENU_HSPACE);
+    const vspace = readSpace(data.vspace, DEFAULT_MENU_VSPACE);
     if (id === MENU_ROOT_ID) {
       tree.root.items = items;
       tree.root.orientation = orientation;
       tree.root.anchor = anchorFor(orientation, anchor);
       tree.root.sticky = data.sticky === true;
+      tree.root.hspace = hspace;
+      tree.root.vspace = vspace;
       continue;
     }
     nodes.set(id, {
@@ -349,6 +373,8 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       orientation,
       anchor: anchorFor(orientation, anchor),
       sticky: data.sticky === true,
+      hspace,
+      vspace,
     });
   }
   if (!found) {

@@ -118,8 +118,8 @@ describe('menu structure', () => {
 
     const properties = menuProperties(tree, meta);
     expect(properties).toContainEqual(['CO_menuMaxDepth', '4']);
-    expect(properties).toContainEqual(['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":["0x2000"],"orientation":"vertical","anchor":"left","sticky":false}']);
-    expect(properties).toContainEqual([`CO_menu:${child.id}`, `{"parentId":"${one.id}","label":"Menu 1.1","items":["0x2100","0x2100:01","0x3000:02"],"orientation":"vertical","anchor":"left","sticky":false}`]);
+    expect(properties).toContainEqual(['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":["0x2000"],"orientation":"vertical","anchor":"left","sticky":false,"hspace":0,"vspace":0}']);
+    expect(properties).toContainEqual([`CO_menu:${child.id}`, `{"parentId":"${one.id}","label":"Menu 1.1","items":["0x2100","0x2100:01","0x3000:02"],"orientation":"vertical","anchor":"left","sticky":false,"hspace":0,"vspace":0}`]);
     expect(properties).toContainEqual([`CO_menuLabel:${one.id}:de`, 'Antrieb']);
 
     const read = readMenuProperties(properties, meta)!;
@@ -131,7 +131,7 @@ describe('menu structure', () => {
 
   it('puts menus without a valid parent below the main menu', () => {
     const read = readMenuProperties([
-      ['CO_menu:1', '{"parentId":"2","label":"Menu 1","items":[],"orientation":"horizontal","anchor":"bottom","sticky":true}'],
+      ['CO_menu:1', '{"parentId":"2","label":"Menu 1","items":[],"orientation":"horizontal","anchor":"bottom","sticky":true,"hspace":12,"vspace":5}'],
       ['CO_menu:2', '{"parentId":"1","label":"Menu 2","items":["nonsense"]}'],
       ['CO_menu:3', '{"parentId":"9","items":[],"orientation":"diagonal","anchor":"center"}'],
       ['CO_menu:4', 'not json'],
@@ -143,8 +143,12 @@ describe('menu structure', () => {
     expect(findMenu(read, '1')!.orientation).toBe('horizontal');
     expect(findMenu(read, '1')!.anchor).toBe('bottom');
     expect(findMenu(read, '1')!.sticky).toBe(true);
+    expect(findMenu(read, '1')!.hspace).toBe(12);
+    expect(findMenu(read, '1')!.vspace).toBe(5);
     expect(findMenu(read, '3')!.orientation).toBe('vertical');
     expect(findMenu(read, '3')!.anchor).toBe('left');
     expect(findMenu(read, '3')!.sticky).toBe(false);
+    expect(findMenu(read, '3')!.hspace).toBe(0);
+    expect(findMenu(read, '3')!.vspace).toBe(0);
   });
 });
