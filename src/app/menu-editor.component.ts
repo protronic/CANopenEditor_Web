@@ -18,6 +18,7 @@ import { OpenDevice, ProjectStore } from './state/project.store';
 import {
   DEFAULT_MENU_FONT_SIZE,
   MENU_ROOT_ID,
+  MenuAlignment,
   MenuAnchor,
   MenuNode,
   MenuOrientation,
@@ -174,8 +175,20 @@ const MATCH_LIMIT = 100;
                   }
                 </select>
               </label>
-              <label class="mn-inline" title="Distribute the entries over the whole list area: first entry at the top/left edge, last at the bottom/right edge">
-                Fit <input type="checkbox" [ngModel]="node.fit" (ngModelChange)="setFit(node, $event)" />
+              <label class="mn-inline" title="Alignment of the entries within the list">Alignment
+                <select [ngModel]="node.alignment" (ngModelChange)="setAlignment(node, $event)">
+                  @if (node.orientation === 'horizontal') {
+                    <option value="start">left</option>
+                    <option value="end">right</option>
+                    <option value="center">center</option>
+                    <option value="fit">fit</option>
+                  } @else {
+                    <option value="start">top</option>
+                    <option value="end">bottom</option>
+                    <option value="center">center</option>
+                    <option value="fit">fit</option>
+                  }
+                </select>
               </label>
               <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
                 Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
@@ -528,8 +541,8 @@ export class MenuEditorComponent {
     this.touch();
   }
 
-  setFit(node: MenuNode, value: boolean): void {
-    node.fit = value;
+  setAlignment(node: MenuNode, value: MenuAlignment): void {
+    node.alignment = value;
     this.touch();
   }
 
