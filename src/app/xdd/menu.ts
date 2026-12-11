@@ -82,6 +82,11 @@ export interface MenuNode {
   anchor: MenuAnchor;
   /** True: the preview keeps showing this menu when one of its submenus is selected. */
   sticky: boolean;
+  /**
+   * True: the entries are distributed over the whole list area — first entry at the top/left edge,
+   * last entry at the bottom/right edge (the spacing is adjusted accordingly).
+   */
+  fit: boolean;
   /** Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky. */
   hspace: number;
   /** Vertical spacing in pixels: between the entries when vertical, to the nested content when horizontal and sticky. */
@@ -99,7 +104,7 @@ export function createMenuTree(): MenuTree {
   return {
     root: {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
-      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false,
+      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, fit: false,
       hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE,
     },
     maxDepth: DEFAULT_MENU_DEPTH,
@@ -110,7 +115,7 @@ export function createMenuTree(): MenuTree {
 export function isMenuEmpty(tree: MenuTree): boolean {
   const root = tree.root;
   return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
-    && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky
+    && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky && !root.fit
     && root.hspace === DEFAULT_MENU_HSPACE && root.vspace === DEFAULT_MENU_VSPACE
     && tree.maxDepth === DEFAULT_MENU_DEPTH;
 }
@@ -173,6 +178,7 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     orientation: DEFAULT_MENU_ORIENTATION,
     anchor: DEFAULT_MENU_ANCHOR,
     sticky: false,
+    fit: false,
     hspace: DEFAULT_MENU_HSPACE,
     vspace: DEFAULT_MENU_VSPACE,
   };
@@ -301,6 +307,7 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       orientation: node.orientation,
       anchor: node.anchor,
       sticky: node.sticky,
+      fit: node.fit,
       hspace: node.hspace,
       vspace: node.vspace,
     };
@@ -335,7 +342,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; hspace?: unknown; vspace?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; fit?: unknown; hspace?: unknown; vspace?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -359,6 +366,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       tree.root.orientation = orientation;
       tree.root.anchor = anchorFor(orientation, anchor);
       tree.root.sticky = data.sticky === true;
+      tree.root.fit = data.fit === true;
       tree.root.hspace = hspace;
       tree.root.vspace = vspace;
       continue;
@@ -373,6 +381,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       orientation,
       anchor: anchorFor(orientation, anchor),
       sticky: data.sticky === true,
+      fit: data.fit === true,
       hspace,
       vspace,
     });

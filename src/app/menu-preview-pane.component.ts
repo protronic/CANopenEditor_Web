@@ -51,7 +51,7 @@ export interface PreviewRow {
       <div class="pane" [class.sticky]="sticky()"
            [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''">
         @if (sticky()) {
-          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'"
+          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'" [class.fit]="fit()"
                [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
             @for (row of rows(); track $index; let i = $index) {
               <button type="button" class="pv-row" [class.pv-selected]="row.kind === 'menu' && activeId() === row.node?.id"
@@ -75,7 +75,7 @@ export interface PreviewRow {
             <div class="pv-content"><div class="pv-empty">No submenu</div></div>
           }
         } @else {
-          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()"
+          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()" [class.fit]="fit()"
                [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
             @for (row of rows(); track $index; let i = $index) {
               <button type="button" class="pv-row" [class.pv-selected]="selected() === i" [class.pv-item]="row.kind === 'item'"
@@ -111,6 +111,12 @@ export interface PreviewRow {
        vertical distance when stacked (vertical), horizontal when in a row (horizontal) */
     .pv-list:not(.horizontal) .pv-row + .pv-row { margin-top: var(--pv-vspace, 0px); }
     .pv-list.horizontal .pv-row + .pv-row { margin-left: var(--pv-hspace, 0px); }
+    /* fit: the entries are distributed over the whole list area (first at the top/left, last at the
+       bottom/right edge); the fixed entry spacing is replaced by the distributed one */
+    .pv-list.fit:not(.horizontal) { justify-content: space-between; }
+    .pv-list.fit:not(.horizontal) .pv-row + .pv-row { margin-top: 0; }
+    .pv-list.fit.horizontal { justify-content: space-between; }
+    .pv-list.fit.horizontal .pv-row + .pv-row { margin-left: 0; }
     /* the border between the entry bar and the nested content; the margin itself is set inline
        (contentMarginStyle), on the cross axis of the orientation */
     .pane.sticky.anchor-left .pv-content { border-top: 0; border-left: 1px solid var(--pv-line); }
@@ -235,6 +241,10 @@ export class MenuPreviewPaneComponent {
   readonly sticky = computed(() => {
     this.revision();
     return this.shown()?.sticky ?? false;
+  });
+  readonly fit = computed(() => {
+    this.revision();
+    return this.shown()?.fit ?? false;
   });
   readonly orientation = computed(() => {
     this.revision();

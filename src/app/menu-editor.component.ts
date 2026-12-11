@@ -174,6 +174,9 @@ const MATCH_LIMIT = 100;
                   }
                 </select>
               </label>
+              <label class="mn-inline" title="Distribute the entries over the whole list area: first entry at the top/left edge, last at the bottom/right edge">
+                Fit <input type="checkbox" [ngModel]="node.fit" (ngModelChange)="setFit(node, $event)" />
+              </label>
               <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
                 Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
               </label>
@@ -522,6 +525,11 @@ export class MenuEditorComponent {
 
   setSticky(node: MenuNode, value: boolean): void {
     node.sticky = value;
+    this.touch();
+  }
+
+  setFit(node: MenuNode, value: boolean): void {
+    node.fit = value;
     this.touch();
   }
 
