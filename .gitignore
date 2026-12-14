@@ -31,3 +31,4 @@ yarn-error.log*
 *.eds
 *.xdd
 bin/
+.idea/
