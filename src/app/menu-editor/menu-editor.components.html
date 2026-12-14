@@ -26,6 +26,8 @@
           </label>
           <button type="button" class="quiet" [class.active]="previewOpen()" (click)="togglePreview()"
                   [title]="previewOpen() ? 'Close the preview window' : 'Show the menu structure in a separate window and operate it with the mouse'">Preview</button>
+          <button type="button" class="quiet" (click)="exportC()"
+                  title="Export the menu structure with its texts as C source (ui_menu_data.c) for the display firmware; copy the file into User_App/Src of the display project">Export C</button>
         </div>
 
         <div class="mn-body">

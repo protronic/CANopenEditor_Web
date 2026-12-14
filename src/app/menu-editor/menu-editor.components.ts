@@ -15,6 +15,7 @@ import { MenuPreviewComponent } from '../menu-preview/menu-preview.components';
 import { DialogService } from '../state/dialog.service';
 import { MetaLinkService } from '../state/meta-link.service';
 import { OpenDevice, ProjectStore } from '../state/project.store';
+import { writeMenuC } from '../xdd/menu-c';
 import {
   DEFAULT_MENU_FONT_SIZE,
   MENU_ROOT_ID,
@@ -341,6 +342,52 @@ export class MenuEditorComponent {
     }
     this.tree().maxDepth = depth;
     this.touch();
+  }
+
+  /**
+   * Exports the menu structure as C source for the display firmware (ui_menu_data.c): the menus with
+   * their layout and the display texts of the entries they link, so a display shows them 1:1.
+   * The file is copied into the display project (User_App/Src) and compiled there.
+   */
+  async exportC(): Promise<void> {
+    const meta = this.meta();
+    if (!meta) {
+      return;
+    }
+    const od = this.store.odOf(meta);
+    const result = writeMenuC(meta.document, od && od !== meta ? od.document : null, this.tree());
+    const electronAPI = (window as any).electronAPI;
+    if (electronAPI?.saveFileDialog) {
+      const filePath = await electronAPI.saveFileDialog({
+        title: 'Export the menu structure as C source',
+        format: 'c',
+        defaultFilename: result.fileName,
+      });
+      if (!filePath) {
+        return;
+      }
+      try {
+        await electronAPI.writeFile(filePath, result.content);
+      } catch {
+        void this.dialogs.error(`"${filePath}" could not be written.`);
+        return;
+      }
+    } else {
+      const blob = new Blob([result.content], { type: 'text/x-c' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = result.fileName;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    }
+    if (result.warnings.length) {
+      void this.dialogs.warning({
+        text: `"${result.fileName}" was exported. ${result.warnings.length} point(s) of the menu structure need attention:`,
+        items: result.warnings,
+        footer: 'The display shows these entries with the texts it has; export again after changing them.',
+      });
+    }
   }
 
   openNodeMenu(event: MouseEvent, node: MenuNode): void {

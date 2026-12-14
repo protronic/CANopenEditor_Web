@@ -52,6 +52,11 @@ CANopenEditor, where it is called meta project).
   structure (main menu, submenus and their entries) is stored in the user interface file as `CO_menu*`
   and exported into meta.c / meta.h by EDSSharp `protronic-v4.2.3.14` or newer.
   Save and Close apply to the selected file.
+- *Export C* in the toolbar of the *Menu Structure* tab writes `ui_menu_data.c` for a display firmware
+  instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings) and the texts
+  of the linked entries (labels per language, unit, multiplier, value texts, data type, access levels).
+  The tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
+  reads the values from its own object dictionary. The export is self-contained; meta.c is not needed.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
   next or previous entry while the cursor stays in the same field, which is quick for translating.
