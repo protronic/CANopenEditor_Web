@@ -34,13 +34,15 @@
     .pv-list:not(.horizontal).anchor-end { align-items: flex-end; }
     /* in the vertical layout the anchor applies to the submenus only; data objects stay left aligned */
     .pv-list:not(.horizontal).anchor-end .pv-item { align-self: flex-start; }
+    /* every text of the menu has the font size of the preview: the path, the entries, their values,
+       the arrows and the hints. Only the family of the values differs (mono, for digits). */
     .pv-row { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; padding: 0.3rem 0.6rem; border: 0;
-      background: transparent; color: inherit; font-size: 0.85em; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
+      background: transparent; color: inherit; font-size: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
     .pv-row:hover { background: var(--pv-hover); }
     .pv-row.pv-selected { background: var(--teal); color: #fff; }
     .pv-row.pv-dangling .pv-label { font-style: italic; opacity: 0.6; }
     .pv-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pv-enter { flex: none; opacity: 0.7; }
-    .pv-value { flex: none; font-family: var(--mono); font-size: 0.68em; opacity: 0.65; }
-    .pv-empty { padding: 0.8rem 0.6rem; font-size: 0.8em; font-style: italic; opacity: 0.6; }
+    .pv-value { flex: none; font-family: var(--mono); font-size: inherit; opacity: 0.65; }
+    .pv-empty { padding: 0.8rem 0.6rem; font-size: inherit; font-style: italic; opacity: 0.6; }
   

@@ -21,7 +21,7 @@
     .pv-back { flex: none; width: 1.6rem; height: 1.4rem; padding: 0; border: 1px solid var(--pv-line); border-radius: 4px;
       background: transparent; color: inherit; cursor: pointer; }
     .pv-back:disabled { opacity: 0.35; cursor: default; }
-    .pv-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82em; font-weight: 600; }
+    .pv-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: 600; }
     .pv-status { margin: 0 0.45rem 0.35rem; padding: 0.25rem 0.2rem 0; border-top: 1px solid var(--line); font-size: 0.72rem;
       font-family: var(--mono); color: var(--muted);
       min-height: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
