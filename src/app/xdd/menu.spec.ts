@@ -153,4 +153,36 @@ describe('menu structure', () => {
     expect(findMenu(read, '3')!.hspace).toBe(0);
     expect(findMenu(read, '3')!.vspace).toBe(0);
   });
+
+  it('stores the colors of a menu and reads them back, invalid ones left out', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+
+    // a menu with colors is not empty, even if nothing else is set
+    tree.root.colors.background = '#20302c';
+    expect(isMenuEmpty(tree)).toBe(false);
+
+    one.colors = { itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' };
+    const properties = menuProperties(tree, meta);
+    const stored = properties.find(([name]) => name === `CO_menu:${one.id}`)![1];
+    expect(JSON.parse(stored).colors).toEqual({ itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' });
+
+    // a menu without colors keeps the short form: no colors key at all
+    const plain = addSubmenu(tree, MENU_ROOT_ID)!;
+    const withPlain = menuProperties(tree, meta);
+    const plainJson = JSON.parse(withPlain.find(([name]) => name === `CO_menu:${plain.id}`)![1]);
+    expect('colors' in plainJson).toBe(false);
+
+    const read = readMenuProperties(withPlain, meta)!;
+    expect(read.root.colors).toEqual({ background: '#20302c' });
+    expect(findMenu(read, one.id)!.colors).toEqual({ itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' });
+    expect(findMenu(read, plain.id)!.colors).toEqual({});
+
+    // only #RRGGBB survives, and the value is stored in lower case
+    const readInvalid = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"colors":{"itemText":"red","line":"#AABBCC","stickyLine":"#12345","unknown":"#ffffff"}}'],
+    ], meta)!;
+    expect(readInvalid.root.colors).toEqual({ line: '#aabbcc' });
+  });
 });

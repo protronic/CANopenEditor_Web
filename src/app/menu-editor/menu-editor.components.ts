@@ -11,6 +11,7 @@
 import { Component, ElementRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DeviceDocument } from '../model/device';
+import { MenuColorsComponent } from '../menu-colors/menu-colors.components';
 import { MenuPreviewComponent } from '../menu-preview/menu-preview.components';
 import { DialogService } from '../state/dialog.service';
 import { MetaLinkService } from '../state/meta-link.service';
@@ -83,7 +84,7 @@ const MATCH_LIMIT = 100;
 @Component({
   selector: 'app-menu-editor',
   standalone: true,
-  imports: [FormsModule, MenuPreviewComponent],
+  imports: [FormsModule, MenuPreviewComponent, MenuColorsComponent],
   templateUrl: './menu-editor.components.html',
   styleUrl: './menu-editor.components.scss',
 })
@@ -114,6 +115,8 @@ export class MenuEditorComponent {
   language = '';
   /** True while the display preview (separate window) is shown. */
   readonly previewOpen = signal(false);
+  /** True while the colors of the selected menu are shown in their own window. */
+  readonly colorsOpen = signal(false);
   /** Size of the preview window in pixels (default 800 x 480). */
   readonly previewWidth = signal(800);
   readonly previewHeight = signal(480);
@@ -300,6 +303,11 @@ export class MenuEditorComponent {
   /** Opens the preview window, or closes it when it is already open. */
   togglePreview(): void {
     this.previewOpen.update((open) => !open);
+  }
+
+  /** Opens the window with the colors of the selected menu, or closes it when it is already open. */
+  toggleColors(): void {
+    this.colorsOpen.update((open) => !open);
   }
 
   setPreviewWidth(value: number | string | null): void {

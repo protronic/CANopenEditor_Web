@@ -1,10 +1,8 @@
 
-    <div class="pv-window" [class.light]="!dark()" [style.left.px]="x()" [style.top.px]="y()"
+    <div class="pv-window" [style.left.px]="x()" [style.top.px]="y()"
          [style.width.px]="width()" [style.height.px]="height()">
       <div class="pv-titlebar" (pointerdown)="startMove($event)">
         <span class="pv-title">Display preview</span>
-        <button type="button" class="pv-theme" (click)="dark.set(!dark())"
-                [title]="dark() ? 'Switch to the light layout' : 'Switch to the dark layout'">{{ dark() ? 'Light' : 'Dark' }}</button>
         <button type="button" class="pv-close" (click)="closed.emit()" title="Close the preview" aria-label="Close preview">×</button>
       </div>
       <div class="pv-screen" [style.font-size.px]="fontSize()">

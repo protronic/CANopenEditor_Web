@@ -56,8 +56,6 @@ export class MenuPreviewComponent {
   readonly fontSize = model(16);
   /** Shown language; set by the language switch of the Menu Structure tab. */
   readonly language = input('');
-  /** True for the dark display layout (default), false for the light one. */
-  readonly dark = signal(true);
 
   private readonly meta = computed(() => this.store.metaOf(this.device()));
 

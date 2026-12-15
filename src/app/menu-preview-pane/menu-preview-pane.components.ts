@@ -11,7 +11,7 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { DeviceDocument, OdEntry } from '../model/device';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuNode, anchorFor, findMenu } from '../xdd/menu';
+import { MenuColors, MenuNode, anchorFor, findMenu } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -167,6 +167,38 @@ export class MenuPreviewPaneComponent {
     this.revision();
     return this.shown()?.vspace ?? 0;
   });
+
+  /** Colors set for the shown menu; roles that are not set stay empty and follow the preview palette. */
+  readonly colors = computed<MenuColors>(() => {
+    this.revision();
+    return this.shown()?.colors ?? {};
+  });
+
+  /** Text color of a row, from the colors of the shown menu; null keeps the color of the preview. */
+  rowText(row: PreviewRow, selected: boolean): string | null {
+    const colors = this.colors();
+    if (row.kind === 'menu') {
+      return (selected ? colors.submenuSelectedText : null) ?? colors.submenuText ?? null;
+    }
+    return (selected ? colors.itemSelectedText : null) ?? colors.itemText ?? null;
+  }
+
+  /** Background of a row, from the colors of the shown menu; null keeps the background of the preview. */
+  rowBackground(row: PreviewRow, selected: boolean): string | null {
+    const colors = this.colors();
+    if (row.kind === 'menu') {
+      return (selected ? colors.submenuSelectedBackground : null) ?? colors.submenuBackground ?? null;
+    }
+    return (selected ? colors.itemSelectedBackground : null) ?? colors.itemBackground ?? null;
+  }
+
+  /** Background of a row while it is pressed; only a not selected entry or submenu has one. */
+  rowPressed(row: PreviewRow, selected: boolean): string | null {
+    if (selected) {
+      return null;
+    }
+    return row.kind === 'menu' ? this.colors().submenuPressed ?? null : this.colors().itemPressed ?? null;
+  }
 
   /**
    * Margin between the entry bar and the nested content of a sticky menu, on the cross axis of the
