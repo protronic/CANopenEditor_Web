@@ -27,7 +27,7 @@
           @if (activeChild(); as child) {
             <div class="pv-content" [style]="contentMarginStyle()">
               <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()"
-                                     (selectedItem)="selectedItem.emit($event)" />
+                                     (selectedItem)="selectedItem.emit($event)" (reveal)="reveal.emit($event)" />
             </div>
           } @else {
             <div class="pv-content"><div class="pv-empty">No submenu</div></div>

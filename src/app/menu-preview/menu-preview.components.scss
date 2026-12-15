@@ -5,6 +5,11 @@
     .pv-titlebar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.4rem; padding: 0.3rem 0.5rem; background: #efe9de;
       border-bottom: 1px solid var(--line); cursor: move; touch-action: none; }
     .pv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; }
+    /* no label: only the box itself toggles, a click on the text does nothing */
+    .pv-follow { flex: none; display: inline-flex; flex-direction: row; align-items: center; gap: 0.3rem;
+      font-size: 0.72rem; color: var(--muted); }
+    .pv-follow span { flex: none; cursor: default; }
+    .pv-follow input { flex: none; width: auto; margin: 0; cursor: pointer; }
     .pv-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px; background: transparent;
       font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
     .pv-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }

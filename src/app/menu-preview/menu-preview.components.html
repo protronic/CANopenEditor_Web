@@ -3,6 +3,10 @@
          [style.width.px]="width()" [style.height.px]="height()">
       <div class="pv-titlebar" (pointerdown)="startMove($event)">
         <span class="pv-title">Display preview</span>
+        <div class="pv-follow" title="A click in the preview shows the menu in the Menu Structure tab, or marks the object that was clicked">
+          <span>Follow</span>
+          <input type="checkbox" [ngModel]="follow()" (ngModelChange)="follow.set($event)" aria-label="Follow the clicks in the Menu Structure tab" />
+        </div>
         <button type="button" class="pv-close" (click)="closed.emit()" title="Close the preview" aria-label="Close preview">×</button>
       </div>
       <div class="pv-screen" [style.font-size.px]="fontSize()">
@@ -23,7 +27,8 @@
         </div>
         @if (currentNode(); as node) {
           <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
-                                 (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)" />
+                                 (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)"
+                                 (reveal)="onReveal($event)" />
         }
       </div>
       <div class="pv-status">{{ status() }}</div>

@@ -9,10 +9,11 @@
 */
 
 import { Component, ElementRef, computed, inject, input, model, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
 import { MENU_ROOT_ID, MenuNode, findMenu, menuNodes } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
-import { MenuPreviewPaneComponent, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
+import { MenuPreviewPaneComponent, PreviewReveal, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 
 /** One entry of the breadcrumb in the head of the preview. */
 interface PathPart {
@@ -28,7 +29,7 @@ interface PathPart {
 @Component({
   selector: 'app-menu-preview',
   standalone: true,
-  imports: [MenuPreviewPaneComponent],
+  imports: [FormsModule, MenuPreviewPaneComponent],
   templateUrl: './menu-preview.components.html',
   styleUrl: './menu-preview.components.scss',
 })
@@ -36,6 +37,10 @@ export class MenuPreviewComponent {
   /** Device whose menu structure is simulated. */
   readonly device = input.required<OpenDevice>();
   readonly closed = output<void>();
+  /** Emitted for a click in the preview while Follow is on: the editor shows what was clicked. */
+  readonly reveal = output<PreviewReveal>();
+  /** True while clicks in the preview are passed on to the Menu Structure tab. */
+  readonly follow = model(false);
 
   private readonly store = inject(ProjectStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -126,11 +131,13 @@ export class MenuPreviewComponent {
     return row.dangling ? `${row.addressText} — no entry in the user interface (any more)` : `${row.addressText} — ${row.name}`;
   });
 
+  /** Back to the parent menu of the shown menu. */
   back(): void {
     const node = this.currentNode();
     if (node?.parentId != null) {
       this.currentId.set(node.parentId);
       this.selectedRow.set(null);
+      this.onReveal({ menuId: node.parentId });
     }
   }
 
@@ -141,11 +148,19 @@ export class MenuPreviewComponent {
     }
     this.currentId.set(id);
     this.selectedRow.set(null);
+    this.onReveal({ menuId: id });
+  }
+
+  /** Passes a click on to the Menu Structure tab, as long as the user wants it to follow. */
+  onReveal(target: PreviewReveal): void {
+    if (this.follow()) {
+      this.reveal.emit(target);
+    }
   }
 
   /** Drags the window by its title bar. */
   startMove(event: PointerEvent): void {
-    if ((event.target as HTMLElement).closest('button, select, input')) {
+    if ((event.target as HTMLElement).closest('button, select, input, .pv-follow')) {
       return;
     }
     event.preventDefault();

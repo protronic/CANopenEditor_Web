@@ -156,6 +156,7 @@
                   @for (row of itemRows(); track $index; let i = $index) {
                     <tr [class.dangling]="row.dangling" [class.drop-before]="dropItem?.index === i && !dropItem?.after"
                         [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
+                        [class.mn-revealed]="revealedKey() === row.key"
                         draggable="true" title="Drag to change the order"
                         (dblclick)="edit(row)" (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
                         (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
@@ -209,6 +210,7 @@
     @if (previewOpen()) {
       <app-menu-preview [device]="device()" [language]="shownLanguage()"
                         [(width)]="previewWidth" [(height)]="previewHeight"
-                        [(fontSize)]="previewFontSize" (closed)="previewOpen.set(false)" />
+                        [(fontSize)]="previewFontSize" [(follow)]="followPreview"
+                        (reveal)="revealInEditor($event)" (closed)="togglePreview()" />
     }
   

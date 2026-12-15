@@ -39,6 +39,15 @@ export interface PreviewRow {
 }
 
 /**
+ * One click in the preview: the menu the click happened in, and the linked object that was clicked.
+ * Without an address the click opened a submenu, so only the menu is of interest.
+ */
+export interface PreviewReveal {
+  menuId: string;
+  address?: MetaAddress;
+}
+
+/**
  * One pane of the menu preview: the entries of a menu. Without sticky, clicking a submenu shows it in this
  * pane; with sticky, the entries stay as a bar and the selected submenu is shown in a nested pane —
  * recursively, so sticky submenus keep their own submenus as well.
@@ -63,6 +72,8 @@ export class MenuPreviewPaneComponent {
   readonly shownChange = output<string>();
   /** Emitted when a row is selected (shown in the status line of the preview window). */
   readonly selectedItem = output<PreviewRow | null>();
+  /** Emitted on every click: the menu it happened in and, for a linked object, its address. */
+  readonly reveal = output<PreviewReveal>();
 
   private readonly store = inject(ProjectStore);
 
@@ -240,9 +251,13 @@ export class MenuPreviewPaneComponent {
       this.selected.set(-1);
       this.selectedItem.emit(null);
       this.shownChange.emit(row.node.id);
+      this.reveal.emit({ menuId: row.node.id });
     } else {
       this.selected.set(this.selected() === index ? -1 : index);
       this.selectedItem.emit(this.selected() === index ? row : null);
+      if (this.selected() === index) {
+        this.revealObject(row);
+      }
     }
   }
 
@@ -255,8 +270,18 @@ export class MenuPreviewPaneComponent {
     if (row.kind === 'menu' && row.node) {
       this.activeId.set(row.node.id);
       this.selectedItem.emit(null);
+      this.reveal.emit({ menuId: row.node.id });
     } else {
       this.selectedItem.emit(row);
+      this.revealObject(row);
+    }
+  }
+
+  /** Reports a clicked object together with the menu it is listed in. */
+  private revealObject(row: PreviewRow): void {
+    const menu = this.shown();
+    if (menu && row.address) {
+      this.reveal.emit({ menuId: menu.id, address: row.address });
     }
   }
 

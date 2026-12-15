@@ -12,6 +12,7 @@ import { Component, ElementRef, HostListener, computed, effect, inject, input, o
 import { FormsModule } from '@angular/forms';
 import { DeviceDocument } from '../model/device';
 import { MenuColorsComponent } from '../menu-colors/menu-colors.components';
+import { PreviewReveal } from '../menu-preview-pane/menu-preview-pane.components';
 import { MenuPreviewComponent } from '../menu-preview/menu-preview.components';
 import { DialogService } from '../state/dialog.service';
 import { MetaLinkService } from '../state/meta-link.service';
@@ -115,6 +116,10 @@ export class MenuEditorComponent {
   language = '';
   /** True while the display preview (separate window) is shown. */
   readonly previewOpen = signal(false);
+  /** True while clicks in the preview select the menu and the object here. */
+  readonly followPreview = signal(false);
+  /** Key of the object the preview clicked last, marked in the object table. */
+  readonly revealedKey = signal<string | null>(null);
   /** True while the colors of the selected menu are shown in their own window. */
   readonly colorsOpen = signal(false);
   /** Size of the preview window in pixels (default 800 x 480). */
@@ -150,6 +155,7 @@ export class MenuEditorComponent {
           this.seenMeta = document;
           this.selectedId = MENU_ROOT_ID;
           this.collapsed = new Set<string>();
+          this.revealedKey.set(null);
           this.previewFontSize.set(document?.menuFontSize ?? DEFAULT_MENU_FONT_SIZE);
           this.closePicker();
         }
@@ -193,7 +199,31 @@ export class MenuEditorComponent {
   select(node: MenuNode): void {
     if (this.selectedId !== node.id) {
       this.selectedId = node.id;
+      this.revealedKey.set(null);
       this.closePicker();
+    }
+  }
+
+  /**
+   * A click in the preview: the menu the click happened in becomes the selected menu, with its parents
+   * unfolded, and a clicked object is marked in the object table.
+   */
+  revealInEditor(target: PreviewReveal): void {
+    const tree = this.tree();
+    if (findMenu(tree, target.menuId)) {
+      this.selectedId = target.menuId;
+      this.revealedKey.set(target.address ? formatMetaAddress(target.address) : null);
+      for (let parent = findMenu(tree, target.menuId)?.parentId ?? null; parent != null;
+           parent = findMenu(tree, parent)?.parentId ?? null) {
+        this.collapsed.delete(parent);  /* the picked menu has to be visible in the tree */
+      }
+      this.closePicker();
+      // the picked menu may be outside the visible part of the tree, and the object outside the table
+      setTimeout(() => {
+        const host = this.host.nativeElement;
+        host.querySelector('.mn-node.selected')?.scrollIntoView({ block: 'nearest' });
+        host.querySelector('.mn-revealed')?.scrollIntoView({ block: 'nearest' });
+      });
     }
   }
 
@@ -303,6 +333,9 @@ export class MenuEditorComponent {
   /** Opens the preview window, or closes it when it is already open. */
   togglePreview(): void {
     this.previewOpen.update((open) => !open);
+    if (!this.previewOpen()) {
+      this.revealedKey.set(null);  /* a mark of the preview goes away with the window */
+    }
   }
 
   /** Opens the window with the colors of the selected menu, or closes it when it is already open. */
