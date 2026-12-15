@@ -80,12 +80,12 @@ function fieldsOf(group: ColorField['group'], row: ColorField['row']): ColorFiel
 const COLOR_GROUPS: ColorGroup[] = [
   { key: 'menu', title: 'Menu',
     rows: [{ key: 'menu', title: '', fields: fieldsOf('menu', 'single') }] },
-  { key: 'entry', title: 'Linked entry',
-    rows: [{ key: 'entry', title: 'Not selected', fields: fieldsOf('entry', 'normal') },
-           { key: 'entry-selected', title: 'Selected', fields: fieldsOf('entry', 'selected') }] },
   { key: 'submenu', title: 'Submenu',
     rows: [{ key: 'submenu', title: 'Not selected', fields: fieldsOf('submenu', 'normal') },
            { key: 'submenu-selected', title: 'Selected', fields: fieldsOf('submenu', 'selected') }] },
+  { key: 'entry', title: 'Linked entry',
+    rows: [{ key: 'entry', title: 'Not selected', fields: fieldsOf('entry', 'normal') },
+           { key: 'entry-selected', title: 'Selected', fields: fieldsOf('entry', 'selected') }] },
   { key: 'lines', title: 'Lines',
     rows: [{ key: 'lines', title: '', fields: fieldsOf('lines', 'single') }] },
 ];

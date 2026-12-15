@@ -16,10 +16,9 @@
           }
           <div class="pv-path">
             @for (part of pathParts(); track part.id; let last = $last) {
-              @if (last) {
-                <span class="pv-crumb shown" [title]="'Shown menu: ' + part.label">{{ part.label }}</span>
-              } @else {
-                <button type="button" class="pv-crumb" (click)="jump(part.id)" [title]="'Show ' + part.label">{{ part.label }}</button>
+              <button type="button" class="pv-crumb" [class.shown]="last" (click)="jump(part.id)"
+                      [title]="last ? 'Show the configuration of ' + part.label : 'Show ' + part.label">{{ part.label }}</button>
+              @if (!last) {
                 <span class="pv-sep">▸</span>
               }
             }

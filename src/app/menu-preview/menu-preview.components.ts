@@ -141,13 +141,15 @@ export class MenuPreviewComponent {
     }
   }
 
-  /** Jumps to a menu of the breadcrumb; the menu that is shown itself is no target. */
+  /**
+   * Jumps to a menu of the breadcrumb. The menu that is shown itself is no destination, but a click on it
+   * still reports it to the tab, so the configuration of the shown menu can be opened from there.
+   */
   jump(id: string): void {
-    if (id === this.currentNode()?.id) {
-      return;
+    if (id !== this.currentNode()?.id) {
+      this.currentId.set(id);
+      this.selectedRow.set(null);
     }
-    this.currentId.set(id);
-    this.selectedRow.set(null);
     this.onReveal({ menuId: id });
   }
 

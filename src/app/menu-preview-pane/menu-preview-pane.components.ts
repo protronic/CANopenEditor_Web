@@ -185,22 +185,26 @@ export class MenuPreviewPaneComponent {
     return this.shown()?.colors ?? {};
   });
 
-  /** Text color of a row, from the colors of the shown menu; null keeps the color of the preview. */
+  /**
+   * Text color of a row, from the colors of the shown menu; null keeps the color of the preview. A role
+   * of the selected element does not fall back on the role of the not selected one: the two are set
+   * separately, and a menu that sets only one of them keeps the palette for the other.
+   */
   rowText(row: PreviewRow, selected: boolean): string | null {
     const colors = this.colors();
     if (row.kind === 'menu') {
-      return (selected ? colors.submenuSelectedText : null) ?? colors.submenuText ?? null;
+      return selected ? colors.submenuSelectedText ?? null : colors.submenuText ?? null;
     }
-    return (selected ? colors.itemSelectedText : null) ?? colors.itemText ?? null;
+    return selected ? colors.itemSelectedText ?? null : colors.itemText ?? null;
   }
 
   /** Background of a row, from the colors of the shown menu; null keeps the background of the preview. */
   rowBackground(row: PreviewRow, selected: boolean): string | null {
     const colors = this.colors();
     if (row.kind === 'menu') {
-      return (selected ? colors.submenuSelectedBackground : null) ?? colors.submenuBackground ?? null;
+      return selected ? colors.submenuSelectedBackground ?? null : colors.submenuBackground ?? null;
     }
-    return (selected ? colors.itemSelectedBackground : null) ?? colors.itemBackground ?? null;
+    return selected ? colors.itemSelectedBackground ?? null : colors.itemBackground ?? null;
   }
 
   /** Background of a row while it is pressed; only a not selected entry or submenu has one. */
