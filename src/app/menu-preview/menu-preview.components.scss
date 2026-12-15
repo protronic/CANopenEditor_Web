@@ -20,7 +20,13 @@
     .pv-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--pv-line); }
     .pv-back { flex: none; width: 1.6rem; height: 1.4rem; padding: 0; border: 1px solid var(--pv-line); border-radius: 4px;
       background: transparent; color: inherit; cursor: pointer; }
-    .pv-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: 600; }
+    .pv-path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.2rem; overflow: hidden;
+      font-size: inherit; font-weight: 600; white-space: nowrap; }
+    .pv-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 0.15rem;
+      border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; font-weight: 600; }
+    .pv-crumb:not(.shown) { cursor: pointer; }
+    .pv-crumb:not(.shown):hover { background: var(--pv-hover); }
+    .pv-sep { flex: none; opacity: 0.7; }
     .pv-status { margin: 0 0.45rem 0.35rem; padding: 0.25rem 0.2rem 0; border-top: 1px solid var(--line); font-size: 0.72rem;
       font-family: var(--mono); color: var(--muted);
       min-height: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

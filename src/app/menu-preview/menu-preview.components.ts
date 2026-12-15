@@ -14,6 +14,12 @@ import { MENU_ROOT_ID, MenuNode, findMenu, menuNodes } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
 import { MenuPreviewPaneComponent, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 
+/** One entry of the breadcrumb in the head of the preview. */
+interface PathPart {
+  id: string;
+  label: string;
+}
+
 /**
  * Preview of the menu structure as it appears on the display: a floating window in which the menus
  * can be operated with the mouse. The shown data is live: changes in the Menu Structure tab appear at once.
@@ -90,23 +96,23 @@ export class MenuPreviewComponent {
     return findMenu(tree, this.currentId()) ?? tree.root;
   });
 
-  /** Breadcrumb of the shown menu, e.g. "Mainmenu ▸ Menu 1 ▸ Menu 1.2". */
-  readonly path = computed(() => {
+  /** Breadcrumb of the shown menu, one entry per menu, e.g. "Mainmenu ▸ Menu 1 ▸ Menu 1.2". */
+  readonly pathParts = computed<PathPart[]>(() => {
     this.revision();
     const tree = this.tree();
     const node = this.currentNode();
     if (!tree || !node) {
-      return '';
+      return [];
     }
     const language = this.shownLanguage();
     const fallback = this.fallback();
-    const parts: string[] = [];
+    const parts: PathPart[] = [];
     let current: MenuNode | null = node;
     while (current) {
-      parts.unshift(current.labels[language] || current.labels[fallback] || current.label);
+      parts.unshift({ id: current.id, label: current.labels[language] || current.labels[fallback] || current.label });
       current = current.parentId == null ? null : findMenu(tree, current.parentId);
     }
-    return parts.join(' ▸ ');
+    return parts;
   });
 
   /** Status line: what the selected row is. */
@@ -128,6 +134,15 @@ export class MenuPreviewComponent {
       this.currentId.set(node.parentId);
       this.selectedRow.set(null);
     }
+  }
+
+  /** Jumps to a menu of the breadcrumb; the menu that is shown itself is no target. */
+  jump(id: string): void {
+    if (id === this.currentNode()?.id) {
+      return;
+    }
+    this.currentId.set(id);
+    this.selectedRow.set(null);
   }
 
   /** Drags the window by its title bar. */

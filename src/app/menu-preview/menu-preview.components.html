@@ -12,7 +12,16 @@
           @if (currentId() !== rootId) {
             <button type="button" class="pv-back" (click)="back()" title="Back to the parent menu">◂</button>
           }
-          <span class="pv-path">{{ path() }}</span>
+          <div class="pv-path">
+            @for (part of pathParts(); track part.id; let last = $last) {
+              @if (last) {
+                <span class="pv-crumb shown" [title]="'Shown menu: ' + part.label">{{ part.label }}</span>
+              } @else {
+                <button type="button" class="pv-crumb" (click)="jump(part.id)" [title]="'Show ' + part.label">{{ part.label }}</button>
+                <span class="pv-sep">▸</span>
+              }
+            }
+          </div>
         </div>
         @if (currentNode(); as node) {
           <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
