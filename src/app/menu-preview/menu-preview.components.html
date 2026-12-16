@@ -27,11 +27,69 @@
               }
             }
           </div>
+          <!-- the lock sits at the end of the head of every menu: closed it asks for the PIN, open it locks again -->
+          <button type="button" class="pv-lock" [class.open]="!locked()" (click)="toggleLock()"
+                  [title]="locked() ? 'Enter the PIN' : 'Lock again'"
+                  [attr.aria-label]="locked() ? 'Enter the PIN' : 'Lock again'"
+                  [attr.aria-pressed]="!locked()">
+            @if (locked()) {
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M7 10V6.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2" />
+                <rect x="4.5" y="10" width="15" height="10.5" rx="1.5" fill="currentColor" />
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M7 10V6.5a5 5 0 0 1 10 0" fill="none" stroke="currentColor" stroke-width="2" />
+                <rect x="4.5" y="10" width="15" height="10.5" rx="1.5" fill="currentColor" />
+              </svg>
+            }
+          </button>
         </div>
-        @if (currentNode(); as node) {
-          <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
-                                 (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)"
-                                 (reveal)="onReveal($event)" />
+        @if (pin.open()) {
+          <!-- the entry of the PIN: the field with the cancel next to the pad. The keys take the default
+               colours of a linked entry, the area behind them the default background of a menu -->
+          <div class="pv-pin" [style.font-size.px]="pinFontSize()"
+               [style.--pv-key-bg]="defaults().itemBackground || null"
+               [style.--pv-key-ink]="defaults().itemText || null"
+               [style.--pv-key-pressed]="defaults().itemPressed || null"
+               [style.--pv-key-ok-bg]="defaults().itemSelectedBackground || null"
+               [style.--pv-key-ok-ink]="defaults().itemSelectedText || null">
+            <div class="pv-pin-side">
+              <div class="pv-pin-title">Freigabe</div>
+              <div class="pv-pin-hint">PIN eingeben</div>
+              <div class="pv-pin-field">
+                @for (dot of pin.dots(); track $index) {
+                  <span class="pv-pin-dot"></span>
+                }
+              </div>
+              <div class="pv-pin-error">{{ pin.error() }}</div>
+              <button type="button" class="pv-pin-cancel" (click)="cancelPin()">Abbrechen</button>
+            </div>
+            <div class="pv-pin-keys">
+              @for (digit of pinDigits; track digit) {
+                <button type="button" class="pv-pin-key" (click)="pressPin(digit)">{{ digit }}</button>
+              }
+              <button type="button" class="pv-pin-key delete" (click)="backspacePin()" title="Letzte Ziffer löschen"
+                      aria-label="Letzte Ziffer löschen">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                  <path d="M12 9.5l4 5m0-5l-4 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </button>
+              <button type="button" class="pv-pin-key" (click)="pressPin('0')">0</button>
+              <button type="button" class="pv-pin-key ok" (click)="submitPin()" title="PIN übernehmen" aria-label="PIN übernehmen">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4.5 13l5 5 10-12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        } @else {
+          @if (currentNode(); as node) {
+            <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
+                                   (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)"
+                                   (reveal)="onReveal($event)" />
+          }
         }
       </div>
       <div class="pv-status">{{ status() }}</div>

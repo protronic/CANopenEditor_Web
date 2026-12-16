@@ -34,6 +34,48 @@
     /* every part is a button, the shown menu itself too: it reports its configuration to the tab as well */
     .pv-crumb:hover { background: var(--pv-hover); }
     .pv-sep { flex: none; opacity: 0.7; }
+    /* the lock at the end of the head: it takes the colour of the head like the path, so the frame of a
+       key is not drawn around it */
+    .pv-lock { flex: none; width: 1.6rem; height: 1.4rem; padding: 0.15rem; border: 0; border-radius: 3px;
+      background: transparent; color: inherit; cursor: pointer; }
+    .pv-lock:hover { background: var(--pv-hover); }
+    .pv-lock svg { display: block; width: 100%; height: 100%; }
+    /* the PIN entry takes the place of the menu: the field and the cancel button on the left, the pad on
+       the right. The keys are opaque in the default colour of a linked entry, so the background of the menu
+       behind them stays visible in the gaps — the pad itself has no background of its own.
+       The pad fills the height of the display with four rows of keys of equal height, and takes a fixed
+       share of the width with three columns of equal width: nothing is cut off, and the window never
+       needs a scroll bar. The font size of the pad comes from the window (pinFontSize), so the keys keep
+       their proportions whatever the display size is */
+    .pv-pin { flex: 1; min-height: 0; min-width: 0; display: flex; gap: 1rem; padding: 0.9rem 1.1rem;
+      overflow: hidden; }
+    .pv-pin-side { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .pv-pin-title { flex: none; font-size: 1.4em; font-weight: 600; line-height: 1.2; }
+    .pv-pin-hint { flex: none; margin-top: 0.3em; font-size: 0.7em; line-height: 1.3; opacity: 0.75; }
+    .pv-pin-field { flex: none; display: flex; align-items: center; gap: 0.4em; margin-top: 0.7em;
+      padding: 0.4em 0.6em; height: 3em; border: 1px solid var(--pv-row-line-base);
+      background: var(--pv-key-bg, var(--pv-row-bg)); }
+    .pv-pin-dot { flex: none; width: 0.55em; height: 0.55em; border-radius: 50%;
+      background: var(--pv-key-ink, currentColor); }
+    .pv-pin-error { flex: none; margin-top: 0.3em; min-height: 1.2em; font-size: 0.7em; line-height: 1.3;
+      color: var(--danger); }
+    .pv-pin-cancel { flex: none; align-self: flex-start; margin-top: auto; padding: 0.6em 1.8em; border: 0;
+      background: var(--pv-key-bg, var(--pv-row-bg)); color: var(--pv-key-ink, inherit); font: inherit;
+      font-size: 0.85em; cursor: pointer; }
+    .pv-pin-cancel:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
+    .pv-pin-keys { flex: 0 0 40%; min-width: 0; min-height: 0; display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 0.4em; }
+    .pv-pin-key { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0;
+      padding: 0; border: 0; background: var(--pv-key-bg, var(--pv-row-bg)); color: var(--pv-key-ink, inherit);
+      font: inherit; font-size: 1.05em; cursor: pointer; }
+    .pv-pin-key svg { width: 1.1em; height: 1.1em; }
+    .pv-pin-key:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
+    /* the backspace key is drawn pressed, the check in the colour of a selected entry, like the mock-up */
+    .pv-pin-key.delete { background: var(--pv-key-pressed, var(--pv-hover)); }
+    .pv-pin-key.delete:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
+    .pv-pin-key.ok { background: var(--pv-key-ok-bg, var(--teal)); color: var(--pv-key-ok-ink, #fff); }
+    .pv-pin-key.ok:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
     .pv-status { margin: 0 0.45rem 0.35rem; padding: 0.25rem 0.2rem 0; border-top: 1px solid var(--line); font-size: 0.72rem;
       font-family: var(--mono); color: var(--muted);
       min-height: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

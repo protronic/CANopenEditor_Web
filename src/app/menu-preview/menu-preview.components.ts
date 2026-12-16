@@ -14,6 +14,7 @@ import { OpenDevice, ProjectStore } from '../state/project.store';
 import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
 import { MenuPreviewPaneComponent, PreviewReveal, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
+import { PinEntry } from './pin-entry';
 
 /** One entry of the breadcrumb in the head of the preview. */
 interface PathPart {
@@ -51,6 +52,24 @@ export class MenuPreviewComponent {
   readonly currentId = signal<string>(MENU_ROOT_ID);
   /** Row selected in a pane, shown in the status line. */
   readonly selectedRow = signal<PreviewRow | null>(null);
+  /** True while the main menu is locked, so its head shows the closed lock. */
+  readonly locked = signal(true);
+  /** The entry of the PIN that opens the lock; it replaces the menu while the pad is shown. */
+  readonly pin = new PinEntry();
+  /** The digits of the keypad, in the order the pad shows them. */
+  readonly pinDigits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  /**
+   * Font size of the pad of the PIN. Its keys fill the display in fractions — four rows the height, three
+   * columns the share of the width — so this only decides how large the digits, the field and the title
+   * around them are: about eleven em of keys fit the pad, and the window spends the rest on the title bar,
+   * the head with the path and the status line. The estimate keeps the keys in proportion at any size of
+   * the window; a wrong guess only makes the digits a little smaller or larger, it never pushes them out.
+   */
+  readonly pinFontSize = computed(() => {
+    const height = this.height() - 124 - this.fontSize() * 1.3;
+    const width = this.width() * 0.4;
+    return Math.max(6, Math.floor(Math.min(height / 11.2, width / 11)));
+  });
   /** Position of the floating window; held by the tab, so it keeps its place while it is closed. */
   readonly x = model(0);
   readonly y = model(0);
@@ -145,6 +164,7 @@ export class MenuPreviewComponent {
     if (node?.parentId != null) {
       this.currentId.set(node.parentId);
       this.selectedRow.set(null);
+      this.pin.leave();
       this.onReveal({ menuId: node.parentId });
     }
   }
@@ -157,8 +177,48 @@ export class MenuPreviewComponent {
     if (id !== this.currentNode()?.id) {
       this.currentId.set(id);
       this.selectedRow.set(null);
+      this.pin.leave();
     }
     this.onReveal({ menuId: id });
+  }
+
+  /**
+   * Presses the lock in the head of the main menu: locked, it asks for the PIN, and a second press leaves
+   * the pad again; unlocked, it locks without asking — the PIN only opens the lock.
+   */
+  toggleLock(): void {
+    if (this.pin.open()) {
+      this.pin.leave();
+      return;
+    }
+    if (!this.locked()) {
+      this.locked.set(true);
+      return;
+    }
+    this.selectedRow.set(null);
+    this.pin.begin();
+  }
+
+  /** Adds a digit to the entry. */
+  pressPin(digit: string): void {
+    this.pin.press(digit);
+  }
+
+  /** Removes the last digit of the entry. */
+  backspacePin(): void {
+    this.pin.backspace();
+  }
+
+  /** Takes the entry over: the right PIN unlocks, a wrong one is asked for again. */
+  submitPin(): void {
+    if (this.pin.submit()) {
+      this.locked.set(false);
+    }
+  }
+
+  /** Leaves the pad without unlocking. */
+  cancelPin(): void {
+    this.pin.leave();
   }
 
   /** Passes a click on to the Menu Structure tab, as long as the user wants it to follow. */
