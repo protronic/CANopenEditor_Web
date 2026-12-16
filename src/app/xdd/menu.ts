@@ -365,6 +365,43 @@ export function moveMenu(tree: MenuTree, id: string, targetId: string): boolean 
   return true;
 }
 
+/**
+ * True if a menu can take the place of the target, in front of or behind it: not the main menu, not next
+ * to itself, not next to one of its own submenus, and the result has to fit into the maximum depth.
+ */
+export function canMoveMenuBeside(tree: MenuTree, id: string, targetId: string): boolean {
+  const node = findMenu(tree, id);
+  const target = findMenu(tree, targetId);
+  if (!node || !target || node === target || node.parentId == null || target.parentId == null) {
+    return false;
+  }
+  if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
+    return false;
+  }
+  return menuDepth(tree, targetId) + menuHeight(node) <= tree.maxDepth;
+}
+
+/**
+ * Moves a menu with its submenus in front of or behind another menu, so it becomes its neighbour within
+ * the same parent; all labels are numbered anew by position.
+ */
+export function moveMenuBeside(tree: MenuTree, id: string, targetId: string, after: boolean): boolean {
+  if (!canMoveMenuBeside(tree, id, targetId)) {
+    return false;
+  }
+  const node = findMenu(tree, id)!;
+  const target = findMenu(tree, targetId)!;
+  const parent = findMenu(tree, target.parentId!)!;
+  const ownParent = findMenu(tree, node.parentId!)!;
+  ownParent.children = ownParent.children.filter((child) => child !== node);
+  node.parentId = parent.id;
+  // the position of the target is taken after the menu was taken out of its old place
+  const position = parent.children.indexOf(target);
+  parent.children.splice(after ? position + 1 : position, 0, node);
+  relabelTree(tree);
+  return true;
+}
+
 /** Numbers the technical labels of all menus anew by their position: "Menu 1", "Menu 1.2", …; the main menu keeps "Mainmenu". */
 export function relabelTree(tree: MenuTree): void {
   const walk = (node: MenuNode, prefix: string | null): void => {

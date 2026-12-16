@@ -43,11 +43,14 @@
             </div>
             <div class="mn-scroll">
               @for (row of treeRows(); track row.node.id) {
-                <div class="mn-node" [class.selected]="row.node === node" [class.drop]="dropMenuId === row.node.id"
+                <div class="mn-node" [class.selected]="row.node === node"
+                     [class.drop]="dropMenuId === row.node.id"
+                     [class.drop-before]="dropMenu?.id === row.node.id && !dropMenu?.after"
+                     [class.drop-after]="dropMenu?.id === row.node.id && dropMenu?.after"
                      [style.padding-left.rem]="0.3 + row.depth * 1.1" [draggable]="row.node.parentId != null"
                      (click)="select(row.node)" (contextmenu)="openNodeMenu($event, row.node)"
                      (dragstart)="onMenuDragStart($event, row.node)" (dragover)="onMenuDragOver($event, row.node)"
-                     (dragleave)="dropMenuId = null" (drop)="onMenuDrop($event, row.node)" (dragend)="endDrag()">
+                     (dragleave)="clearDrop()" (drop)="onMenuDrop($event, row.node)" (dragend)="endDrag()">
                   @if (row.node.children.length) {
                     <button type="button" class="mn-twisty" (click)="toggle($event, row.node)" [attr.aria-expanded]="!collapsed.has(row.node.id)"
                             [title]="collapsed.has(row.node.id) ? 'Show the submenus' : 'Hide the submenus'">{{ collapsed.has(row.node.id) ? '▸' : '▾' }}</button>

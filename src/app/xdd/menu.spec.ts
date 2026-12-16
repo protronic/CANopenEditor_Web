@@ -6,6 +6,7 @@ import {
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
+  canMoveMenuBeside,
   colorProperties,
   createMenuTree,
   findMenu,
@@ -14,6 +15,7 @@ import {
   menuNodes,
   menuProperties,
   moveMenu,
+  moveMenuBeside,
   moveMenuItem,
   readColorsProperty,
   readMenuProperties,
@@ -84,6 +86,36 @@ describe('menu structure', () => {
     const deep = addSubmenu(tree, three.id)!;
     expect(canMoveMenu(tree, three.id, two.id)).toBe(false); // would be three levels deep
     expect(canMoveMenu(tree, deep.id, two.id)).toBe(true);
+  });
+
+  it('puts a menu in front of or behind another one and numbers the labels anew', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 1
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 2
+    const three = addSubmenu(tree, MENU_ROOT_ID)!; // Menu 3
+    const child = addSubmenu(tree, one.id)!;       // Menu 1.1
+
+    // behind a neighbour: only the order changes, the labels follow the position
+    expect(moveMenuBeside(tree, three.id, one.id, true)).toBe(true);
+    expect(tree.root.children.map((node) => node.id)).toEqual([one.id, three.id, two.id]);
+    expect([one.label, three.label, two.label]).toEqual(['Menu 1', 'Menu 2', 'Menu 3']);
+
+    // in front of a menu of the same level, out of another parent
+    expect(moveMenuBeside(tree, child.id, two.id, false)).toBe(true);
+    expect(tree.root.children.map((node) => node.id)).toEqual([one.id, three.id, child.id, two.id]);
+    expect(child.parentId).toBe(MENU_ROOT_ID);
+    expect(child.label).toBe('Menu 3');
+    expect(one.children.length).toBe(0);
+
+    // its own submenu is no neighbour, and the main menu has no siblings
+    const grandchild = addSubmenu(tree, three.id)!; // Menu 2.1
+    expect(canMoveMenuBeside(tree, three.id, grandchild.id)).toBe(false);
+    expect(moveMenuBeside(tree, three.id, MENU_ROOT_ID, true)).toBe(false);
+
+    // the result has to fit into the maximum depth
+    tree.maxDepth = 1;
+    expect(canMoveMenuBeside(tree, child.id, three.id)).toBe(true);
+    expect(addSubmenu(tree, child.id)).toBeNull();
   });
 
   it('links an object in several menus, once per menu, and reorders the links', () => {

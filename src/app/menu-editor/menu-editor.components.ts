@@ -31,10 +31,12 @@ import {
   anchorFor,
   canAddSubmenu,
   canMoveMenu,
+  canMoveMenuBeside,
   createMenuTree,
   findMenu,
   menuNodes,
   moveMenu,
+  moveMenuBeside,
   moveMenuItem,
   removeMenu,
   removeMenuItem,
@@ -140,9 +142,11 @@ export class MenuEditorComponent {
   /** Dragged row of the object table and where it would be dropped. */
   dragItem: number | null = null;
   dropItem: { index: number; after: boolean } | null = null;
-  /** Dragged menu of the tree and the menu it would be dropped into. */
+  /** Dragged menu of the tree, the menu it would become a submenu of, and its new neighbour. */
   dragMenuId: string | null = null;
   dropMenuId: string | null = null;
+  /** Row the dragged menu would be put in front of or behind, and on which side. */
+  dropMenu: { id: string; after: boolean } | null = null;
 
   private seenMeta: DeviceDocument | null = null;
   private objectCache: { key: string; rows: ObjectRow[] } = { key: '', rows: [] };
@@ -458,22 +462,48 @@ export class MenuEditorComponent {
   }
 
   onMenuDragOver(event: DragEvent, target: MenuNode): void {
-    if (this.dragMenuId == null || !canMoveMenu(this.tree(), this.dragMenuId, target.id)) {
-      return; // not a menu, or it may not go there (itself, its own submenu, maximum depth)
+    const id = this.dragMenuId;
+    this.dropMenu = null;
+    this.dropMenuId = null;
+    if (id == null) {
+      return;
+    }
+    const tree = this.tree();
+    // three zones like a file tree: the third above puts the menu in front of the row, the third below
+    // behind it, the middle into it as a submenu
+    let after: boolean | null = null;
+    if (canMoveMenuBeside(tree, id, target.id)) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      const offset = (event.clientY - rect.top) / rect.height;
+      after = offset < 0.3 ? false : offset > 0.7 ? true : null;
+    }
+    if (after != null) {
+      this.dropMenu = { id: target.id, after };
+    } else if (canMoveMenu(tree, id, target.id)) {
+      this.dropMenuId = target.id;
+    } else {
+      return; // nowhere to drop here, so the browser shows it as not accepted
     }
     event.preventDefault();
-    this.dropMenuId = target.id;
   }
 
   onMenuDrop(event: DragEvent, target: MenuNode): void {
     const id = this.dragMenuId;
+    const beside = this.dropMenu;
+    const into = this.dropMenuId;
     this.endDrag();
     if (id == null) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    if (moveMenu(this.tree(), id, target.id)) {
+    const tree = this.tree();
+    if (beside?.id === target.id && moveMenuBeside(tree, id, target.id, beside.after)) {
+      if (target.parentId != null) {
+        this.collapsed.delete(target.parentId); // the new neighbour has to be visible
+      }
+      this.touch();
+    } else if (into === target.id && moveMenu(tree, id, target.id)) {
       this.collapsed.delete(target.id);
       this.touch();
     }
@@ -515,7 +545,13 @@ export class MenuEditorComponent {
     this.dragItem = null;
     this.dropItem = null;
     this.dragMenuId = null;
+    this.clearDrop();
+  }
+
+  /** Forgets the menu row the pointer is over, e.g. when it leaves the row. */
+  clearDrop(): void {
     this.dropMenuId = null;
+    this.dropMenu = null;
   }
 
   private startDrag(event: DragEvent, text: string): void {
