@@ -75,8 +75,8 @@
             <div class="pane" [hidden]="tab() !== 'meta'">
               <app-meta-editor [device]="device" [active]="tab() === 'meta'" (showOd)="showOd($event)" />
             </div>
-            <div class="pane" [hidden]="tab() !== 'menu'">
-              <app-menu-editor [device]="device" (showMeta)="setTab('meta')" />
+            <div class="pane pane-float" [hidden]="tab() !== 'menu'">
+              <app-menu-editor [device]="device" [active]="tab() === 'menu'" (showMeta)="setTab('meta')" />
             </div>
           } @else {
             <section class="empty">

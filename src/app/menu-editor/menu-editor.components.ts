@@ -98,6 +98,8 @@ const WINDOW_GAP = 16;
 export class MenuEditorComponent {
   /** Device whose tab shows the editor: an object dictionary or a meta project. */
   readonly device = input.required<OpenDevice>();
+  /** True while this tab is the one on screen. */
+  readonly active = input(false);
   /** Asks the app to show the Localization tab (the entry is requested through MetaLinkService). */
   readonly showMeta = output<void>();
 
@@ -243,6 +245,13 @@ export class MenuEditorComponent {
         host.querySelector('.mn-node.selected')?.scrollIntoView({ block: 'nearest' });
         host.querySelector('.mn-revealed')?.scrollIntoView({ block: 'nearest' });
       });
+    }
+    // a clicked object is shown in the Localization tab — but not while this tab is the one on screen:
+    // there the object is marked in the table, and the tab stays
+    const meta = this.meta();
+    if (target.address && meta && !this.active()) {
+      this.link.requestMetaSelection(meta.document, target.address);
+      this.showMeta.emit();
     }
   }
 

@@ -217,7 +217,7 @@
                         [(width)]="previewWidth" [(height)]="previewHeight"
                         [(fontSize)]="previewFontSize" [(follow)]="followPreview"
                         [(x)]="previewX" [(y)]="previewY" (moved)="previewMoved = true"
-                        [style.visibility]="previewPlaced() ? null : 'hidden'"
+                        [style.visibility]="previewPlaced() ? 'visible' : 'hidden'"
                         (reveal)="revealInEditor($event)" (closed)="togglePreview()" />
     }
   
