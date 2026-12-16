@@ -32,15 +32,6 @@ CANopenEditor, where it is called meta project).
   them. Visibility in the list is a separate property: right-click an entry (*Show* / *Hide*) to switch
   it; hidden entries leave the list and the checks, *Hidden (n)* above the list shows them again, greyed.
   Sub-index 0 (*Highest sub-index supported*) starts hidden.
-- *Read level* and *Write level* below the entry title set the access level a user needs to see the entry
-  or to change its value on a display or web page: 0 (everyone, the default), 1 or 2 (highest). They are
-  stored as `CO_accessRead` / `CO_accessWrite` and only written when set. A sub entry of an ARRAY or
-  RECORD takes the levels of its object (*as object*) unless it sets its own; an explicit 0 there
-  overrides the object. Writing needs at least the read level, so a write level that is not set follows
-  the read level. With several entries selected the change applies to all of them. *Write level* is
-  disabled for entries that cannot be written. The column *Access* in the list shows the effective
-  levels as read/write, e.g. `1/2`, and a dot where everyone may read and write. The levels say what a
-  user interface offers; they do not change the access type in the object dictionary.
 - The field *UI address* in the object dictionary lets several entries share texts, e.g. all RPDO
   communication parameters use the texts of 0x1400.
   Below the field, entries with a similar name or label are offered (*Similar:*, the bars show how
@@ -52,9 +43,19 @@ CANopenEditor, where it is called meta project).
   structure (main menu, submenus and their entries) is stored in the user interface file as `CO_menu*`
   and exported into meta.c / meta.h by EDSSharp `protronic-v4.2.3.14` or newer.
   Save and Close apply to the selected file.
+- Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
+  it marks the menus the display should ask for its PIN before it shows them. The mark is stored in the
+  `CO_menu:<id>` property of the user interface file (`"requirePin":true`) and is left out when it is not
+  set. The preview keeps such a menu hidden until the PIN was entered: its entry is missing in the parent
+  menu, so nothing behind the lock is shown before. The lock in the head of the preview asks for the PIN
+  and releases all of them at once, a second press hides them again; the main menu is always shown and
+  cannot be marked, and a mark in the file is dropped on load. *Export C* writes the mark as
+  `.require_pin` of the menu, and the display then keeps the row of such a menu hidden while its lock is
+  closed.
 - *Export C* in the toolbar of the *Menu Structure* tab writes `ui_menu_data.c` for a display firmware
-  instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings) and the texts
-  of the linked entries (labels per language, unit, multiplier, value texts, data type, access levels).
+  instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings, the mark for the
+  PIN) and the texts
+  of the linked entries (labels per language, unit, multiplier, value texts, data type).
   The tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
   reads the values from its own object dictionary. The export is self-contained; meta.c is not needed.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations

@@ -337,6 +337,12 @@ export class MenuEditorComponent {
     this.touch();
   }
 
+  /** True: the display asks for its PIN before it shows this menu. */
+  setRequirePin(node: MenuNode, value: boolean): void {
+    node.requirePin = value;
+    this.touch();
+  }
+
   setAlignment(node: MenuNode, value: MenuAlignment): void {
     node.alignment = value;
     this.touch();

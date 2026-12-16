@@ -103,6 +103,18 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.type = UI_MENU_TYPE_BOOLEAN,');
   });
 
+  it('writes whether a menu asks for the PIN', () => {
+    const menu = tree();
+    expect(writeMenuC(metaDocument(), null, menu).content).toContain('.require_pin = false,');
+
+    // the submenu behind the lock: the display keeps its row hidden until the PIN was entered
+    menu.root.children[0].requirePin = true;
+    const { content } = writeMenuC(metaDocument(), null, menu);
+    expect(content).toContain('.require_pin = true,');
+    // the main menu is never locked, so the field stays false there
+    expect(content.match(/\.require_pin = true,/g)).toHaveLength(1);
+  });
+
   it('writes an entry once, however many menus link it', () => {
     const document = metaDocument();
     const menu = tree();

@@ -17,6 +17,9 @@
  * The export is self-contained: it needs no meta.c, so a display project that has never seen the
  * texts of the user interface can show the menu 1:1 as in the preview of the Menu Structure tab.
  *
+ * Whether a menu asks for the PIN (Require PIN to display) is part of the tables too: the display then
+ * keeps the row of that menu hidden until its lock was opened.
+ *
  * The colours of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and
  * the defaults of the user interface. A role that is 0 is not set, so the display follows its own
  * palette for it, exactly as the preview does.
@@ -36,7 +39,6 @@ import {
 } from './menu';
 import {
   MetaAddress,
-  accessLevel,
   entryAt,
   fallbackOf,
   formatMetaAddress,
@@ -71,8 +73,6 @@ interface ItemRecord {
   unit: string;
   multiplier: number;
   decimals: number;
-  accessRead: number;
-  accessWrite: number;
   values: { value: number; texts: string[] }[];
 }
 
@@ -136,18 +136,6 @@ function decimalsOf(multiplier: number): number {
     return exponent < 0 ? Math.min(9, -exponent) : 0;
   }
   return Math.min(9, (text.split('.')[1] ?? '').length);
-}
-
-/** Object and sub entry of an address in a document, for the access levels. */
-function addressOf(document: DeviceDocument, address: MetaAddress): { object: OdEntry; sub: OdEntry | null } | null {
-  const object = document.objects.find((entry) => entry.index === address.index);
-  if (!object) {
-    return null;
-  }
-  const sub = isComplex(object) && address.sub != null
-    ? object.subObjects.find((entry) => entry.subIndex === address.sub) ?? null
-    : null;
-  return { object, sub };
 }
 
 /** One number per language slot; missing languages stay NULL. */
@@ -224,7 +212,6 @@ export function writeMenuC(
     }
     const odEntry = od ? entryAt(od, address) : null;
     const source = odEntry ?? entry;
-    const levels = addressOf(meta, address);
     // the preview scales with the multiplier of the object dictionary entry, so the display does too,
     // but a multiplier that is only set in the user interface is used as well
     const multiplier = multiplierConstant(entry?.multiplier || source?.multiplier || '');
@@ -240,8 +227,6 @@ export function writeMenuC(
       unit,
       multiplier,
       decimals: multiplier === 1 ? 0 : decimalsOf(multiplier),
-      accessRead: levels ? accessLevel(levels.object, levels.sub, 'read') : 0,
-      accessWrite: levels ? accessLevel(levels.object, levels.sub, 'write') : 0,
       values: texts.map((row) => ({
         value: row.value,
         texts: languages.map((language) => row.texts[language] ?? ''),
@@ -338,8 +323,6 @@ export function writeMenuC(
     out.push(`      .unit = ${cString(item.unit)},`);
     out.push(`      .multiplier = ${item.multiplier === 1 ? '1.0f' : `${item.multiplier}f`},`);
     out.push(`      .decimals = ${item.decimals},`);
-    out.push(`      .access_read = ${item.accessRead},`);
-    out.push(`      .access_write = ${item.accessWrite},`);
     if (item.values.length) {
       out.push(`      .values = values_${position},`);
       out.push(`      .value_count = ${item.values.length},`);
@@ -364,6 +347,8 @@ export function writeMenuC(
     out.push(`      .anchor = ${anchorConstant(node.anchor)},`);
     out.push(`      .alignment = ${alignmentConstant(node.alignment)},`);
     out.push(`      .sticky = ${node.sticky ? 'true' : 'false'},`);
+    /* a menu that asks for the PIN has no row in its parent menu until the lock is open */
+    out.push(`      .require_pin = ${node.requirePin ? 'true' : 'false'},`);
     out.push(`      .hspace = ${node.hspace},`);
     out.push(`      .vspace = ${node.vspace},`);
     if (submenus.length) {

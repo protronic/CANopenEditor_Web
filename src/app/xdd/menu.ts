@@ -220,6 +220,8 @@ export interface MenuNode {
   anchor: MenuAnchor;
   /** True: the preview keeps showing this menu when one of its submenus is selected. */
   sticky: boolean;
+  /** True: the display asks for its PIN before it shows this menu. */
+  requirePin: boolean;
   /** Alignment of the entries within the list: start/end (top/left or bottom/right), center or fit. */
   alignment: MenuAlignment;
   /** Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky. */
@@ -241,7 +243,7 @@ export function createMenuTree(): MenuTree {
   return {
     root: {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
-      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false,
+      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, requirePin: false,
       alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE, colors: {},
     },
     maxDepth: DEFAULT_MENU_DEPTH,
@@ -253,6 +255,7 @@ export function isMenuEmpty(tree: MenuTree): boolean {
   const root = tree.root;
   return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
     && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky
+    && !root.requirePin
     && root.alignment === DEFAULT_MENU_ALIGNMENT
     && root.hspace === DEFAULT_MENU_HSPACE && root.vspace === DEFAULT_MENU_VSPACE
     && Object.keys(root.colors).length === 0
@@ -317,6 +320,7 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     orientation: DEFAULT_MENU_ORIENTATION,
     anchor: DEFAULT_MENU_ANCHOR,
     sticky: false,
+    requirePin: false,
     alignment: DEFAULT_MENU_ALIGNMENT,
     hspace: DEFAULT_MENU_HSPACE,
     vspace: DEFAULT_MENU_VSPACE,
@@ -484,6 +488,7 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       orientation: node.orientation,
       anchor: node.anchor,
       sticky: node.sticky,
+      requirePin: node.requirePin || undefined,
       alignment: node.alignment,
       hspace: node.hspace,
       vspace: node.vspace,
@@ -520,7 +525,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -545,6 +550,8 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       tree.root.orientation = orientation;
       tree.root.anchor = anchorFor(orientation, anchor);
       tree.root.sticky = data.sticky === true;
+      /* the main menu is always shown: a mark in the file is dropped, so it can never stay locked */
+      tree.root.requirePin = false;
       tree.root.alignment = readAlignment(data.alignment);
       tree.root.hspace = hspace;
       tree.root.vspace = vspace;
@@ -561,6 +568,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       orientation,
       anchor: anchorFor(orientation, anchor),
       sticky: data.sticky === true,
+      requirePin: data.requirePin === true,
       alignment: readAlignment(data.alignment),
       hspace,
       vspace,

@@ -115,6 +115,13 @@
               <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
                 Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
               </label>
+              <!-- the main menu is always shown, so it cannot be locked behind the PIN -->
+              @if (node.parentId != null) {
+                <label class="mn-inline" title="The display asks for its PIN before it shows this menu">
+                  Require PIN to display
+                  <input type="checkbox" [ngModel]="node.requirePin" (ngModelChange)="setRequirePin(node, $event)" />
+                </label>
+              }
               <label class="mn-inline" title="Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky">HSpace
                 <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.hspace" (ngModelChange)="setHSpace(node, $event)"
                        aria-label="Horizontal spacing in pixels" />

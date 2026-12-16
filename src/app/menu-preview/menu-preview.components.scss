@@ -43,6 +43,10 @@
       background: transparent; color: inherit; cursor: pointer; }
     .pv-lock:hover { background: var(--pv-hover); }
     .pv-lock svg { display: block; width: 100%; height: 100%; }
+    /* closed it asks for the PIN and keeps the entries behind it hidden, open it shows them: red and green
+       as the lock in the head of the display */
+    .pv-lock { color: var(--danger); }
+    .pv-lock.open { color: #2f7d43; }
     /* the PIN entry takes the place of the menu: the field and the cancel button on the left, the pad on
        the right. The keys are opaque in the default colour of a linked entry, so the background of the menu
        behind them stays visible in the gaps — the pad itself has no background of its own.

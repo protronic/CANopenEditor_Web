@@ -20,23 +20,23 @@
           }
           <div class="pv-path">
             @for (part of pathParts(); track part.id; let last = $last) {
-              <button type="button" class="pv-crumb" [class.shown]="last && !pin.open()" (click)="jump(part.id)"
-                      [title]="last && !pin.open() ? 'Show the configuration of ' + part.label : 'Show ' + part.label">{{ part.label }}</button>
-              @if (!last || pin.open()) {
+              <button type="button" class="pv-crumb" [class.shown]="last && !pinShown()" (click)="jump(part.id)"
+                      [title]="last && !pinShown() ? 'Show the configuration of ' + part.label : 'Show ' + part.label">{{ part.label }}</button>
+              @if (!last || pinShown()) {
                 <span class="pv-sep">▸</span>
               }
             }
             <!-- the entry of the PIN hangs below the menu it was opened from, as the last entry of the path -->
-            @if (pin.open()) {
+            @if (pinShown()) {
               <span class="pv-crumb shown pin">Freigabe</span>
             }
           </div>
           <!-- the lock sits at the end of the head of every menu: closed it asks for the PIN, open it locks again -->
-          <button type="button" class="pv-lock" [class.open]="!locked()" (click)="toggleLock()"
-                  [title]="locked() ? 'Enter the PIN' : 'Lock again'"
-                  [attr.aria-label]="locked() ? 'Enter the PIN' : 'Lock again'"
-                  [attr.aria-pressed]="!locked()">
-            @if (locked()) {
+          <button type="button" class="pv-lock" [class.open]="released()" (click)="toggleLock()"
+                  [title]="released() ? 'Lock again' : 'Enter the PIN'"
+                  [attr.aria-label]="released() ? 'Lock again' : 'Enter the PIN'"
+                  [attr.aria-pressed]="released()">
+            @if (!released()) {
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M7 10V6.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2" />
                 <rect x="4.5" y="10" width="15" height="10.5" rx="1.5" fill="currentColor" />
@@ -49,7 +49,7 @@
             }
           </button>
         </div>
-        @if (pin.open()) {
+        @if (pinShown()) {
           <!-- the entry of the PIN: the field with the cancel next to the pad. The keys take the default
                colours of a linked entry, the area behind them the default background of a menu -->
           <div class="pv-pin" [style.font-size.px]="pinFontSize()"
@@ -90,7 +90,7 @@
           </div>
         } @else {
           @if (currentNode(); as node) {
-            <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()"
+            <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()" [pinReleased]="released()"
                                    (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)"
                                    (reveal)="onReveal($event)" />
           }

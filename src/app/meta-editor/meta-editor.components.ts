@@ -16,38 +16,31 @@ import { DialogService } from '../state/dialog.service';
 import { MetaLinkService, OdSelection } from '../state/meta-link.service';
 import { OpenDevice, ProjectStore } from '../state/project.store';
 import {
-  ACCESS_LEVELS,
-  AccessKind,
   DEFAULT_MAX_LENGTH,
   MetaAddress,
   MetaIssue,
   TEXT_KINDS,
   TEXT_KIND_LABELS,
   TextKind,
-  accessLevel,
   checkMeta,
   displayText,
   entryAt,
   fallbackOf,
   formatMetaAddress,
   getText,
-  hasWriteAccess,
   isComplex,
   isExportOff,
   isHidden,
-  isValidAccessLevel,
   isValidMultiplier,
   numberOf,
   languagesOf,
   maxLength,
   metaAddressIn,
   metaEntries,
-  ownAccessLevel,
   parseMetaAddress,
   parseValue,
   removeMetaEntry,
   sameAddress,
-  setAccessLevel,
   setExportOff,
   setHidden,
   setText,
@@ -57,14 +50,6 @@ import {
   usedBy,
   valueTexts,
 } from '../xdd/meta';
-
-/** Choice of the "Read level" / "Write level" selects that stands for "not set" at a sub entry. */
-const ACCESS_INHERIT = 'inherit';
-
-interface AccessOption {
-  value: string;
-  label: string;
-}
 
 interface ListRow {
   key: string;
@@ -79,8 +64,6 @@ interface ListRow {
   hiddenOwn: boolean;
   /** True if the entry is left out of the firmware export (meta.c/meta.h). */
   exportOff: boolean;
-  /** Effective access levels as "read/write", e.g. "0/1"; empty if both are 0. */
-  access: string;
   addressText: string;
   name: string;
   text: string;
@@ -264,7 +247,6 @@ export class MetaEditorComponent {
         hidden,
         hiddenOwn: entry.hidden || (!sub && object.disabled),
         exportOff: isExportOff(entry) || (sub != null && isExportOff(object)),
-        access: this.accessText(object, sub),
         addressText: sub ? `:${addressText.slice(-2)}` : addressText.replace(/:00$/, ''),
         name: entry.name,
         text: displayText(entry, 'label', this.language, this.fallback()),
@@ -471,108 +453,6 @@ export class MetaEditorComponent {
     }
     const targets = [entry, ...this.allRows().filter((row) => this.extra.has(row.key)).map((row) => row.entry)];
     targets.forEach((target) => setExportOff(target, !on));
-    this.touch();
-  }
-
-  // -------------------------------------------------------------------------------- access levels
-
-  /** Effective levels of an entry as "read/write" for the list; empty if everyone may read and write. */
-  private accessText(object: OdEntry, sub: OdEntry | null): string {
-    const read = accessLevel(object, sub, 'read');
-    const write = accessLevel(object, sub, 'write');
-    return read === 0 && write === 0 ? '' : `${read}/${write}`;
-  }
-
-  /** The selected entry with its object; `sub` is set for a sub entry of an ARRAY/RECORD. */
-  private selectedParts(): { object: OdEntry; sub: OdEntry | null } | null {
-    const meta = this.meta();
-    const selected = this.selected;
-    const object = meta && selected ? meta.document.objects.find((entry) => entry.index === selected.index) : undefined;
-    if (!object || !selected) {
-      return null;
-    }
-    if (!isComplex(object) || selected.sub == null) {
-      return { object, sub: null };
-    }
-    const sub = object.subObjects.find((entry) => entry.subIndex === selected.sub);
-    return sub ? { object, sub } : null;
-  }
-
-  /** State of the "Read level" and "Write level" selects for the selected entry. */
-  accessInfo(): {
-    read: string; write: string; readOptions: AccessOption[]; writeOptions: AccessOption[];
-    writable: boolean; writeHint: string; note: string;
-  } {
-    this.revision();
-    const parts = this.selectedParts();
-    const writeHint = 'Level a user needs to change the value on a display or web page. It is at least the read level.';
-    if (!parts) {
-      return { read: '0', write: '0', readOptions: [], writeOptions: [], writable: false, writeHint, note: '' };
-    }
-    const { object, sub } = parts;
-    const entry = sub ?? object;
-    const read = accessLevel(object, sub, 'read');
-    const write = accessLevel(object, sub, 'write');
-    const options = (kind: AccessKind): AccessOption[] => {
-      const stored = kind === 'read' ? entry.accessRead : entry.accessWrite;
-      const result: AccessOption[] = [];
-      if (sub) {
-        // the level the sub entry has if it sets none itself
-        const fromObject = ownAccessLevel(object, kind) ?? 0;
-        result.push({ value: ACCESS_INHERIT, label: `as object (${kind === 'read' ? fromObject : Math.max(read, fromObject)})` });
-      }
-      for (const level of ACCESS_LEVELS) {
-        result.push({ value: String(level), label: level === 0 ? '0 – everyone' : String(level) });
-      }
-      if (!isValidAccessLevel(stored)) {
-        result.push({ value: stored, label: `"${stored}" – invalid` });
-      }
-      return result;
-    };
-    const value = (kind: AccessKind): string => {
-      const stored = kind === 'read' ? entry.accessRead : entry.accessWrite;
-      if (!isValidAccessLevel(stored)) {
-        return stored;
-      }
-      return stored === '' ? (sub ? ACCESS_INHERIT : '0') : String(Number(stored));
-    };
-    // an ARRAY/RECORD object sets the default for its sub entries, so its write level can always be set
-    const writable = (!sub && isComplex(object)) || hasWriteAccess(entry);
-    const writeLevel = value('write');
-    return {
-      read: value('read'),
-      write: writeLevel,
-      readOptions: options('read'),
-      writeOptions: options('write'),
-      writable,
-      writeHint: writable ? writeHint : 'This entry cannot be written (see its access in the object dictionary), so a write level has no effect.',
-      note: writable && isValidAccessLevel(writeLevel) && Number(writeLevel) < read && writeLevel !== ACCESS_INHERIT
-        ? `Changing the value needs level ${write}: the write level is at least the read level.`
-        : '',
-    };
-  }
-
-  /**
-   * Sets the read or write level of the selected entry and of the entries selected with it. `choice` is a level
-   * ("0", "1", "2") or "as object". Level 0 is the default and stored as "not set", except at a sub entry of an
-   * ARRAY/RECORD, where it overrides the level of the object.
-   */
-  setAccess(kind: AccessKind, choice: string): void {
-    const parts = this.selectedParts();
-    if (!parts || !(choice === ACCESS_INHERIT || ACCESS_LEVELS.some((level) => String(level) === choice))) {
-      return;
-    }
-    const targets = [
-      { entry: parts.sub ?? parts.object, isSub: parts.sub != null, isHead: !parts.sub && isComplex(parts.object) },
-      ...this.allRows().filter((row) => this.extra.has(row.key)).map((row) => ({ entry: row.entry, isSub: row.isSub, isHead: row.isHead })),
-    ];
-    targets.forEach((target, position) => {
-      // a write level has no effect on an entry that cannot be written: leave those of a multi-selection alone
-      if (kind === 'write' && position > 0 && !target.isHead && !hasWriteAccess(target.entry)) {
-        return;
-      }
-      setAccessLevel(target.entry, kind, choice === ACCESS_INHERIT || (choice === '0' && !target.isSub) ? '' : choice);
-    });
     this.touch();
   }
 

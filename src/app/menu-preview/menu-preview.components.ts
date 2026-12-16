@@ -52,8 +52,12 @@ export class MenuPreviewComponent {
   readonly currentId = signal<string>(MENU_ROOT_ID);
   /** Row selected in a pane, shown in the status line. */
   readonly selectedRow = signal<PreviewRow | null>(null);
-  /** True while the main menu is locked, so its head shows the closed lock. */
-  readonly locked = signal(true);
+  /**
+   * True once the PIN was entered: the menus that ask for it (Require PIN to display in the Menu Structure
+   * tab) then appear with their entry, like the release of the display. Without it their entry is not shown
+   * at all, so the preview does not tell what is behind the lock.
+   */
+  readonly released = signal(false);
   /** The entry of the PIN that opens the lock; it replaces the menu while the pad is shown. */
   readonly pin = new PinEntry();
   /** The digits of the keypad, in the order the pad shows them. */
@@ -126,6 +130,20 @@ export class MenuPreviewComponent {
     return findMenu(tree, this.currentId()) ?? tree.root;
   });
 
+  /**
+   * True while the shown menu keeps its entries hidden: it asks for the PIN (Require PIN to display in the
+   * Menu Structure tab) and the PIN was not entered yet. Mostly this happens when the mark is set while the
+   * menu itself is shown; a locked menu cannot be entered from its parent, because its entry is hidden there.
+   */
+  readonly pinNeeded = computed(() => {
+    this.revision();
+    const node = this.currentNode();
+    return !!node?.requirePin && node.parentId != null && !this.released();
+  });
+
+  /** True while the pad of the PIN takes the place of the menu: it asks for the PIN, or the user opened it. */
+  readonly pinShown = computed(() => this.pinNeeded() || this.pin.open());
+
   /** Breadcrumb of the shown menu, one entry per menu, e.g. "Mainmenu ▸ Menu 1 ▸ Menu 1.2". */
   readonly pathParts = computed<PathPart[]>(() => {
     this.revision();
@@ -184,16 +202,27 @@ export class MenuPreviewComponent {
   }
 
   /**
-   * Presses the lock in the head of the main menu: locked, it asks for the PIN, and a second press leaves
-   * the pad again; unlocked, it locks without asking — the PIN only opens the lock.
+   * Presses the lock in the head: it opens the pad of the PIN (a second press or the cancel button clears the
+   * entry again), and once the PIN was entered the entries of the menus that ask for it are shown. A further
+   * press takes the release back, so those entries disappear again.
    */
   toggleLock(): void {
     if (this.pin.open()) {
-      this.pin.leave();
+      this.pin.leave();  /* a press on the open pad clears the entry; a locked menu stays covered */
       return;
     }
-    if (!this.locked()) {
-      this.locked.set(true);
+    if (this.pinNeeded()) {
+      this.selectedRow.set(null);
+      this.pin.begin();
+      return;
+    }
+    if (this.released()) {
+      this.released.set(false);
+      /* a menu that asks for the PIN has just been closed again: show the pad right away */
+      if (this.pinNeeded()) {
+        this.selectedRow.set(null);
+        this.pin.begin();
+      }
       return;
     }
     this.selectedRow.set(null);
@@ -210,16 +239,26 @@ export class MenuPreviewComponent {
     this.pin.backspace();
   }
 
-  /** Takes the entry over: the right PIN unlocks, a wrong one is asked for again. */
+  /** Takes the entry over: the right PIN releases the menus that ask for it, a wrong one is asked for again. */
   submitPin(): void {
-    if (this.pin.submit()) {
-      this.locked.set(false);
+    if (!this.pin.submit()) {
+      return;
     }
+    this.released.set(true);
   }
 
-  /** Leaves the pad without unlocking. */
+  /**
+   * Leaves the pad without unlocking. A menu that asks for the PIN stays hidden, so the cancel jumps up to
+   * its parent menu instead of leaving the user in front of the pad; the pad of an open menu just closes.
+   */
   cancelPin(): void {
+    const parentId = this.pinNeeded() ? this.currentNode()?.parentId ?? null : null;
     this.pin.leave();
+    if (parentId != null) {
+      this.currentId.set(parentId);
+      this.selectedRow.set(null);
+      this.onReveal({ menuId: parentId });
+    }
   }
 
   /** Passes a click on to the Menu Structure tab, as long as the user wants it to follow. */

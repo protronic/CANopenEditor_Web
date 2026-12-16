@@ -53,7 +53,7 @@
               </div>
               <div class="meta-scroll">
                 <table>
-                  <thead><tr><th>Address</th><th>Name</th><th>{{ language }}</th><th class="access-col" title="Level a user needs to read / to write the entry on a display or web page (0: everyone, 2: highest)">Access</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th></tr></thead>
+                  <thead><tr><th>Address</th><th>Name</th><th>{{ language }}</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th></tr></thead>
                   <tbody>
                     @for (row of rows(); track row.key) {
                       <tr [class.selected]="isSelected(row.address)" [class.extra]="extra.has(row.key)" [class.sub]="row.isSub"
@@ -68,7 +68,6 @@
                         </td>
                         <td>{{ row.name }}@if (row.isHead && isCollapsed(row)) {<small class="sub-count" title="Sub entries">{{ row.subCount }}</small>}@if (row.hiddenOwn) {<small class="off-tag">hidden</small>}</td>
                         <td>{{ row.text }}</td>
-                        <td class="access-col">@if (row.access) {<span title="Level needed to read / to write">{{ row.access }}</span>}@else{<span class="access-none" title="Everyone may read and write (level 0)">·</span>}</td>
                         <td class="export-col">@if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}</td>
                       </tr>
                     }
@@ -101,26 +100,6 @@
                 @if (visibility().hidden) {
                   <p class="off-note">{{ visibility().note }}</p>
                 }
-
-                @let access = accessInfo();
-                <div class="entry-access">
-                  <label class="inline-field" title="Level a user needs to see this entry on a display or web page. 0: everyone, 2: highest.">Read level
-                    <select [ngModel]="access.read" (ngModelChange)="setAccess('read', $event)">
-                      @for (option of access.readOptions; track option.value) {
-                        <option [value]="option.value">{{ option.label }}</option>
-                      }
-                    </select>
-                  </label>
-                  <label class="inline-field" [title]="access.writeHint">Write level
-                    <select [ngModel]="access.write" (ngModelChange)="setAccess('write', $event)" [disabled]="!access.writable">
-                      @for (option of access.writeOptions; track option.value) {
-                        <option [value]="option.value">{{ option.label }}</option>
-                      }
-                    </select>
-                  </label>
-                  @if (extra.size) { <small>({{ extra.size + 1 }} entries)</small> }
-                  @if (access.note) { <small>{{ access.note }}</small> }
-                </div>
 
                 <div class="preview" [class.off]="visibility().hidden" [title]="'How the texts are shown in ' + language">
                   <span class="preview-tag">Preview · {{ language }}</span>

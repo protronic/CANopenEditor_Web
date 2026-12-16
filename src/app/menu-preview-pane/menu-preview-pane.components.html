@@ -26,7 +26,7 @@
           </div>
           @if (activeChild(); as child) {
             <div class="pv-content" [style]="contentMarginStyle()">
-              <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()"
+              <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()" [pinReleased]="pinReleased()"
                                      (selectedItem)="selectedItem.emit($event)" (reveal)="reveal.emit($event)" />
             </div>
           } @else {

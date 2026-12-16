@@ -111,13 +111,6 @@ export interface OdEntry {
   textExport: string[];
   /** Multiplier from the raw value to the displayed value, e.g. "0.1"; empty: 1. */
   multiplier: string;
-  /**
-   * Level a user needs to see the entry on a display or web page: "0" (everyone), "1" or "2"; stored as
-   * CO_accessRead. Empty: not set, a sub entry then uses the level of its object, otherwise 0.
-   */
-  accessRead: string;
-  /** Level a user needs to change the value, like accessRead; stored as CO_accessWrite. */
-  accessWrite: string;
   subObjects: OdEntry[];
 }
 
@@ -367,8 +360,6 @@ export function createEntry(partial: Partial<OdEntry> & Pick<OdEntry, 'index' | 
     metaRef: partial.metaRef ?? '',
     textExport: partial.textExport ?? [],
     multiplier: partial.multiplier ?? '',
-    accessRead: partial.accessRead ?? '',
-    accessWrite: partial.accessWrite ?? '',
     subObjects: partial.subObjects ?? [],
   };
 }

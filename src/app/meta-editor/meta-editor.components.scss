@@ -53,11 +53,6 @@
     .entry-title h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
     .entry-title small { color: var(--muted); font-size: 0.76rem; }
     .entry-actions { display: flex; align-items: center; gap: 0.3rem; flex: none; }
-    .entry-access { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin-top: -0.45rem; }
-    .entry-access select { width: auto; padding: 0.15rem 0.35rem; font-size: 0.8rem; }
-    .entry-access small { color: var(--muted); font-size: 0.74rem; }
-    .access-col { width: 3.2rem; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .access-none { color: #b9b2a3; }
     .on-display { margin-right: 0.4rem; white-space: nowrap; }
     .on-display small { color: var(--muted); }
     .off-note { margin: -0.4rem 0 0; padding: 0.35rem 0.6rem; border: 1px solid #e3c79a; border-radius: 4px; background: #fff6e3; color: #7a4a00; font-size: 0.8rem; }

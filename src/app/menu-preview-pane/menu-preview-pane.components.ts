@@ -66,6 +66,11 @@ export class MenuPreviewPaneComponent {
   /** Shown language, passed down from the preview window. */
   readonly language = input('');
   /**
+   * True once the PIN was entered in the preview window. A submenu that asks for the PIN (Require PIN to
+   * display) has no entry before that: the preview does not show what is behind the lock.
+   */
+  readonly pinReleased = input(false);
+  /**
    * Emitted when the pane navigates to another menu. Only the root pane is wired to it: it moves the whole
    * preview window. Nested panes navigate within themselves, so their sticky parent menu stays shown.
    */
@@ -128,8 +133,9 @@ export class MenuPreviewPaneComponent {
       const node = this.shown();
       if (node?.sticky) {
         const active = this.activeId();
-        if (!active || !node.children.some((child) => child.id === active)) {
-          this.activeId.set(node.children[0]?.id ?? null);
+        const children = this.visibleChildren();
+        if (!active || !children.some((child) => child.id === active)) {
+          this.activeId.set(children[0]?.id ?? null);
         }
       }
     });
@@ -145,8 +151,7 @@ export class MenuPreviewPaneComponent {
   /** The submenu selected in the bar of a sticky pane. */
   readonly activeChild = computed<MenuNode | null>(() => {
     this.revision();
-    const node = this.shown();
-    return node ? node.children.find((child) => child.id === this.activeId()) ?? null : null;
+    return this.visibleChildren().find((child) => child.id === this.activeId()) ?? null;
   });
 
   /** Normalized anchor of the shown menu. */
@@ -310,6 +315,12 @@ export class MenuPreviewPaneComponent {
     }
   }
 
+  /** Submenus of the shown menu that have an entry: one that asks for the PIN only after the release. */
+  readonly visibleChildren = computed<MenuNode[]>(() => {
+    this.revision();
+    return (this.shown()?.children ?? []).filter((child) => !child.requirePin || this.pinReleased());
+  });
+
   private rowsOf(node: MenuNode): PreviewRow[] {
     const meta = this.meta();
     if (!meta) {
@@ -317,7 +328,7 @@ export class MenuPreviewPaneComponent {
     }
     const language = this.shownLanguage();
     const fallback = this.fallback();
-    const rows: PreviewRow[] = node.children.map((child) => ({
+    const rows: PreviewRow[] = this.visibleChildren().map((child) => ({
       kind: 'menu',
       node: child,
       addressText: '',

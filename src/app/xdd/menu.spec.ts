@@ -188,6 +188,43 @@ describe('menu structure', () => {
     expect(findMenu(read, '3')!.vspace).toBe(0);
   });
 
+  it('stores whether a menu asks for the PIN and reads it back', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+
+    // a menu that asks for the PIN is not empty, even if nothing else is set
+    tree.root.requirePin = true;
+    expect(isMenuEmpty(tree)).toBe(false);
+    tree.root.requirePin = false;
+    expect(isMenuEmpty(tree)).toBe(true);
+
+    const locked = addSubmenu(tree, MENU_ROOT_ID)!;
+    const open = addSubmenu(tree, MENU_ROOT_ID)!;
+    locked.requirePin = true;
+    const properties = menuProperties(tree, meta);
+    expect(JSON.parse(properties.find(([name]) => name === `CO_menu:${locked.id}`)![1]).requirePin).toBe(true);
+    // a menu without the mark keeps the short form: no key at all
+    const openJson = JSON.parse(properties.find(([name]) => name === `CO_menu:${open.id}`)![1]);
+    expect('requirePin' in openJson).toBe(false);
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(findMenu(read, locked.id)!.requirePin).toBe(true);
+    expect(findMenu(read, open.id)!.requirePin).toBe(false);
+    expect(read.root.requirePin).toBe(false);
+
+    // only true counts, whatever else is stored
+    const readOther = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"requirePin":"yes"}'],
+    ], meta)!;
+    expect(readOther.root.requirePin).toBe(false);
+
+    // the main menu is never locked, even if a file says so
+    const readRoot = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"requirePin":true}'],
+    ], meta)!;
+    expect(readRoot.root.requirePin).toBe(false);
+  });
+
   it('stores the colors of a menu and reads them back, invalid ones left out', () => {
     const meta = metaDocument();
     const tree = createMenuTree();
