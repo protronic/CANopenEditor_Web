@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_PIN, PinEntry } from './pin-entry';
+import { PREVIEW_PIN, PREVIEW_PIN_MAX, PinEntry } from './pin-entry';
 
 describe('PIN entry of the lock in the preview', () => {
   const enter = (entry: PinEntry, digits: string) => {
@@ -23,11 +23,20 @@ describe('PIN entry of the lock in the preview', () => {
     expect(entry.dots()).toEqual([]);
   });
 
-  it('takes no more digits than the PIN has', () => {
+  it('takes no more digits than the pad allows', () => {
     const entry = new PinEntry();
-    enter(entry, '12345');
-    expect(entry.digits()).toBe('1234');
-    expect(entry.dots().length).toBe(PREVIEW_PIN.length);
+    enter(entry, '12345678901234567890');
+    expect(entry.digits().length).toBe(PREVIEW_PIN_MAX);
+    expect(entry.dots().length).toBe(PREVIEW_PIN_MAX);
+  });
+
+  it('does not open the lock while more digits are entered than the PIN has', () => {
+    const entry = new PinEntry();
+    entry.begin();
+    enter(entry, PREVIEW_PIN + '5');
+    expect(entry.submit()).toBe(false);
+    expect(entry.open()).toBe(true);
+    expect(entry.error()).toBe('PIN falsch');
   });
 
   it('removes the last digit', () => {

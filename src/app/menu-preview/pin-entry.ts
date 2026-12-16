@@ -12,6 +12,8 @@ import { computed, signal } from '@angular/core';
 
 /** The PIN the lock of the preview accepts; the display has no setting for it yet. */
 export const PREVIEW_PIN = '1234';
+/** Digits the pad takes at most; a longer entry than the PIN simply does not open the lock. */
+export const PREVIEW_PIN_MAX = 16;
 
 /**
  * Entry of the PIN of the lock: the digits pressed so far, the message after a wrong entry and whether
@@ -21,7 +23,7 @@ export const PREVIEW_PIN = '1234';
 export class PinEntry {
   /** True while the pad replaces the menu of the preview. */
   readonly open = signal(false);
-  /** Digits pressed so far, at most as many as the PIN has. */
+  /** Digits pressed so far, at most PREVIEW_PIN_MAX. */
   readonly digits = signal('');
   /** Told under the field after a wrong entry. */
   readonly error = signal('');
@@ -44,9 +46,9 @@ export class PinEntry {
     this.error.set('');
   }
 
-  /** Adds a digit; digits beyond the length of the PIN are ignored. */
+  /** Adds a digit; digits beyond PREVIEW_PIN_MAX are ignored. */
   press(digit: string): void {
-    if (this.digits().length >= this.code.length) {
+    if (this.digits().length >= PREVIEW_PIN_MAX) {
       return;
     }
     this.digits.update((value) => value + digit);

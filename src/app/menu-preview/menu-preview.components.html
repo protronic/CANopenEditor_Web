@@ -20,11 +20,15 @@
           }
           <div class="pv-path">
             @for (part of pathParts(); track part.id; let last = $last) {
-              <button type="button" class="pv-crumb" [class.shown]="last" (click)="jump(part.id)"
-                      [title]="last ? 'Show the configuration of ' + part.label : 'Show ' + part.label">{{ part.label }}</button>
-              @if (!last) {
+              <button type="button" class="pv-crumb" [class.shown]="last && !pin.open()" (click)="jump(part.id)"
+                      [title]="last && !pin.open() ? 'Show the configuration of ' + part.label : 'Show ' + part.label">{{ part.label }}</button>
+              @if (!last || pin.open()) {
                 <span class="pv-sep">▸</span>
               }
+            }
+            <!-- the entry of the PIN hangs below the menu it was opened from, as the last entry of the path -->
+            @if (pin.open()) {
+              <span class="pv-crumb shown pin">Freigabe</span>
             }
           </div>
           <!-- the lock sits at the end of the head of every menu: closed it asks for the PIN, open it locks again -->

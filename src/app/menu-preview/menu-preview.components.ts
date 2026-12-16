@@ -171,14 +171,15 @@ export class MenuPreviewComponent {
 
   /**
    * Jumps to a menu of the breadcrumb. The menu that is shown itself is no destination, but a click on it
-   * still reports it to the tab, so the configuration of the shown menu can be opened from there.
+   * still reports it to the tab, so the configuration of the shown menu can be opened from there. The entry
+   * of the PIN hangs below the shown menu, so a click on any menu of the path leaves it.
    */
   jump(id: string): void {
     if (id !== this.currentNode()?.id) {
       this.currentId.set(id);
       this.selectedRow.set(null);
-      this.pin.leave();
     }
+    this.pin.leave();
     this.onReveal({ menuId: id });
   }
 
