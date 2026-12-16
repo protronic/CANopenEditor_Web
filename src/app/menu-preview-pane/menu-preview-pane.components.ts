@@ -179,16 +179,21 @@ export class MenuPreviewPaneComponent {
     return this.shown()?.vspace ?? 0;
   });
 
-  /** Colors set for the shown menu; roles that are not set stay empty and follow the preview palette. */
+  /**
+   * Colors set for the shown menu; roles that are not set stay empty and follow the preview palette.
+   * A copy on every change: the menu objects are mutated in place, and a computed that returned the same
+   * object would not tell its dependents — the lines would keep their old colour until the pane is built
+   * again.
+   */
   readonly colors = computed<MenuColors>(() => {
     this.revision();
-    return this.shown()?.colors ?? {};
+    return { ...this.shown()?.colors };
   });
 
-  /** Colors every menu falls back to; empty while the user interface has none. */
+  /** Colors every menu falls back to; empty while the user interface has none. A copy, for the same reason. */
   private readonly defaults = computed<MenuDefaults>(() => {
     this.revision();
-    return this.meta()?.document.menuDefaults ?? {};
+    return { ...this.meta()?.document.menuDefaults };
   });
 
   /** The color of one role: the one set for the menu, else the default of the file, else the palette. */
