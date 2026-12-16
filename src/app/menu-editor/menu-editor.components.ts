@@ -78,6 +78,10 @@ interface ObjectRow {
 
 /** Number of entries the search offers at once. */
 const MATCH_LIMIT = 100;
+/** Distance of the floating windows to the edge of the page, in pixels. */
+const WINDOW_MARGIN = 24;
+/** Gap between the preview window and the colors window, in pixels. */
+const WINDOW_GAP = 16;
 
 /**
  * Menu structure of the display: assigns entries of the user interface (Localization tab) to menus and submenus.
@@ -118,12 +122,23 @@ export class MenuEditorComponent {
   language = '';
   /** True while the display preview (separate window) is shown. */
   readonly previewOpen = signal(false);
-  /** True while clicks in the preview select the menu and the object here. */
-  readonly followPreview = signal(false);
+  /** True while clicks in the preview select the menu and the object here; on at start. */
+  readonly followPreview = signal(true);
   /** Key of the object the preview clicked last, marked in the object table. */
   readonly revealedKey = signal<string | null>(null);
   /** True while the colors of the selected menu are shown in their own window. */
   readonly colorsOpen = signal(false);
+  /** Positions of both windows; kept here, so they survive closing and opening again. */
+  readonly previewX = signal(0);
+  readonly previewY = signal(0);
+  readonly colorsX = signal(0);
+  readonly colorsY = signal(0);
+  /** True once the user dragged a window: from then on it keeps the place it was put at. */
+  previewMoved = false;
+  colorsMoved = false;
+  /** False while a window is being placed: it stays hidden until it has its place, so it never jumps. */
+  readonly previewPlaced = signal(true);
+  readonly colorsPlaced = signal(true);
   /** Size of the preview window in pixels (default 800 x 480). */
   readonly previewWidth = signal(800);
   readonly previewHeight = signal(480);
@@ -339,12 +354,82 @@ export class MenuEditorComponent {
     this.previewOpen.update((open) => !open);
     if (!this.previewOpen()) {
       this.revealedKey.set(null);  /* a mark of the preview goes away with the window */
+      return;
+    }
+    if (!this.previewMoved) {
+      this.previewPlaced.set(false);  /* hidden until it has its place, no jump in the corner */
+      this.placeWindow('preview');
+    }
+    if (this.colorsOpen()) {
+      this.colorsPlaced.set(false);  /* the colors make room for the preview */
+      this.placeWindow('colors');
     }
   }
 
   /** Opens the window with the colors of the selected menu, or closes it when it is already open. */
   toggleColors(): void {
     this.colorsOpen.update((open) => !open);
+    if (this.colorsOpen() && !this.colorsMoved) {
+      this.colorsPlaced.set(false);
+      this.placeWindow('colors');  /* right next to the preview, or bottom left of the page */
+    }
+  }
+
+  /**
+   * Puts a window at the bottom left of the page, or — for the colors — right next to the preview window.
+   * Measured after it is rendered, so its own size is known; the window stays hidden until then.
+   */
+  private placeWindow(which: 'preview' | 'colors'): void {
+    setTimeout(() => {
+      const element = this.windowElement(which);
+      if (element) {
+        this.positionWindow(which, element);
+      }
+      // reveal it in any case, so a window without an element cannot stay hidden
+      if (which === 'preview') {
+        this.previewPlaced.set(true);
+      }
+      else {
+        this.colorsPlaced.set(true);
+      }
+    });
+  }
+
+  /** Writes the place of a window, from its own measured size and, for the colors, from the preview. */
+  private positionWindow(which: 'preview' | 'colors', element: HTMLElement): void {
+    const own = element.getBoundingClientRect();
+    const preview = which === 'colors' ? this.windowElement('preview') : null;
+    if (preview == null) {
+      const x = WINDOW_MARGIN;
+      const y = Math.max(WINDOW_MARGIN, window.innerHeight - own.height - WINDOW_MARGIN);
+      this.setWindowPosition(which, x, y);
+      return;
+    }
+    // right of the preview, sharing its bottom edge, but always inside the page; the place of the
+    // preview is taken from its signals, which are correct even before it has been moved on screen
+    const rect = preview.getBoundingClientRect();
+    const x = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - own.width - WINDOW_MARGIN,
+                                              this.previewX() + rect.width + WINDOW_GAP));
+    const y = Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - own.height - WINDOW_MARGIN,
+                                               this.previewY() + rect.height - own.height));
+    this.setWindowPosition('colors', x, y);
+  }
+
+  /** The element of a floating window, or null while it is closed. */
+  private windowElement(which: 'preview' | 'colors'): HTMLElement | null {
+    const selector = which === 'preview' ? '.pv-window' : '.mc-window';
+    return this.host.nativeElement.querySelector<HTMLElement>(selector);
+  }
+
+  private setWindowPosition(which: 'preview' | 'colors', x: number, y: number): void {
+    if (which === 'preview') {
+      this.previewX.set(x);
+      this.previewY.set(y);
+    }
+    else {
+      this.colorsX.set(x);
+      this.colorsY.set(y);
+    }
   }
 
   setPreviewWidth(value: number | string | null): void {

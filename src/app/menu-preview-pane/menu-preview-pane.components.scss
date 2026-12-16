@@ -39,9 +39,10 @@
     /* every text of the menu has the font size of the preview: the path, the entries, their values,
        the arrows and the hints. Only the family of the values differs (mono, for digits). */
     /* a row is opaque in the colour of its own category, like the pane: a role that is not set for this
-       menu must not let the colour of another menu or category shine through the entry */
+       menu must not let the colour of another menu or category shine through the entry. Corners are
+       square, the row fills the width of the list */
     .pv-row { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; padding: 0.3rem 0.6rem; border: 0;
-      background: var(--pv-row-bg); color: inherit; font-size: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
+      border-radius: 0; background: var(--pv-row-bg); color: inherit; font-size: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
     /* hover and pressed colour are laid over the entry, not in place of it: the palette colour of the
        hover is translucent, and it must tint the entry instead of letting the background of the menu
        through. A pressed colour set for the menu is opaque and covers the entry */

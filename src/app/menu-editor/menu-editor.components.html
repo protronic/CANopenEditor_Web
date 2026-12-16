@@ -192,7 +192,9 @@
       </div>
 
       @if (colorsOpen()) {
-        <app-menu-colors [node]="node" [device]="device()" (closed)="colorsOpen.set(false)" />
+        <app-menu-colors [node]="node" [device]="device()" [(x)]="colorsX" [(y)]="colorsY"
+                         (moved)="colorsMoved = true" [style.visibility]="colorsPlaced() ? null : 'hidden'"
+                         (closed)="toggleColors()" />
       }
     } @else {
       <section class="empty">
@@ -214,6 +216,8 @@
       <app-menu-preview [device]="device()" [language]="shownLanguage()"
                         [(width)]="previewWidth" [(height)]="previewHeight"
                         [(fontSize)]="previewFontSize" [(follow)]="followPreview"
+                        [(x)]="previewX" [(y)]="previewY" (moved)="previewMoved = true"
+                        [style.visibility]="previewPlaced() ? null : 'hidden'"
                         (reveal)="revealInEditor($event)" (closed)="togglePreview()" />
     }
   

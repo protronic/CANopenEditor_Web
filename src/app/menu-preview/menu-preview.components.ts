@@ -39,8 +39,8 @@ export class MenuPreviewComponent {
   readonly closed = output<void>();
   /** Emitted for a click in the preview while Follow is on: the editor shows what was clicked. */
   readonly reveal = output<PreviewReveal>();
-  /** True while clicks in the preview are passed on to the Menu Structure tab. */
-  readonly follow = model(false);
+  /** True while clicks in the preview are passed on to the Menu Structure tab; on at start. */
+  readonly follow = model(true);
 
   private readonly store = inject(ProjectStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -51,9 +51,11 @@ export class MenuPreviewComponent {
   readonly currentId = signal<string>(MENU_ROOT_ID);
   /** Row selected in a pane, shown in the status line. */
   readonly selectedRow = signal<PreviewRow | null>(null);
-  /** Position of the floating window. */
-  readonly x = signal(80);
-  readonly y = signal(60);
+  /** Position of the floating window; held by the tab, so it keeps its place while it is closed. */
+  readonly x = model(0);
+  readonly y = model(0);
+  /** Emitted when the user drags the window; from then on it keeps the place it was put at. */
+  readonly moved = output<void>();
   /** Size of the preview window in pixels; set from the Menu Structure tab. */
   readonly width = model(800);
   readonly height = model(480);
@@ -174,9 +176,14 @@ export class MenuPreviewComponent {
     event.preventDefault();
     const startX = event.clientX - this.x();
     const startY = event.clientY - this.y();
+    let reported = false;
     const move = (e: PointerEvent) => {
       this.x.set(Math.max(0, e.clientX - startX));
       this.y.set(Math.max(0, e.clientY - startY));
+      if (!reported) {
+        reported = true;
+        this.moved.emit();
+      }
     };
     const up = () => {
       document.removeEventListener('pointermove', move);

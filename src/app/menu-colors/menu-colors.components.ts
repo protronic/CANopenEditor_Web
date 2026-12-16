@@ -8,7 +8,7 @@
     (at your option) any later version.
 */
 
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
 import { MenuColors, MenuDefaultKey, MenuDefaults, MenuNode } from '../xdd/menu';
@@ -127,9 +127,11 @@ export class MenuColorsComponent {
 
   private readonly store = inject(ProjectStore);
 
-  /** Position of the window in the page. */
-  readonly x = signal(120);
-  readonly y = signal(90);
+  /** Position of the window; held by the tab, so it keeps its place while it is closed. */
+  readonly x = model(0);
+  readonly y = model(0);
+  /** Emitted when the user drags the window; from then on it keeps the place it was put at. */
+  readonly moved = output<void>();
 
   /** Tab that is shown: the colors of the menu, or the defaults of the user interface. */
   readonly tab = signal<'menu' | 'defaults'>('menu');
@@ -202,9 +204,14 @@ export class MenuColorsComponent {
     event.preventDefault();
     const startX = event.clientX - this.x();
     const startY = event.clientY - this.y();
+    let reported = false;
     const move = (e: PointerEvent) => {
       this.x.set(Math.max(0, e.clientX - startX));
       this.y.set(Math.max(0, e.clientY - startY));
+      if (!reported) {
+        reported = true;
+        this.moved.emit();
+      }
     };
     const up = () => {
       document.removeEventListener('pointermove', move);
