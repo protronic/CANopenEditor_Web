@@ -11,15 +11,15 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColorKey, MenuColors, MenuNode } from '../xdd/menu';
+import { MenuColors, MenuDefaultKey, MenuDefaults, MenuNode } from '../xdd/menu';
 
-/** One color role of a menu, as the window shows it. */
+/** One color role, as the window shows it. */
 interface ColorField {
-  key: MenuColorKey;
+  key: MenuDefaultKey;
   label: string;
   title: string;
   /** Category of the window the role belongs to. */
-  group: 'menu' | 'entry' | 'submenu' | 'lines';
+  group: 'menu' | 'entry' | 'submenu' | 'lines' | 'header';
   /** Line within the category: a role of a not selected or of a selected element. */
   row: 'single' | 'normal' | 'selected';
   /** Color the picker starts from while the role is not set: the palette of the preview window. */
@@ -71,9 +71,17 @@ const COLOR_FIELDS: ColorField[] = [
     title: 'Lines between this menu and its submenu, where a sticky menu keeps the submenu next to its entries' },
 ];
 
-/** The roles of one line of a category, in the order of COLOR_FIELDS. */
+/** The roles of the head of the preview; only the defaults know them, a single menu has no head. */
+const HEADER_FIELDS: ColorField[] = [
+  { key: 'headerText', label: 'Text', group: 'header', row: 'single', preset: '#1c2422',
+    title: 'Text of the head: the back arrow and the path' },
+  { key: 'headerBackground', label: 'Background', group: 'header', row: 'single', preset: '#f6f2e9',
+    title: 'Background of the head: the back arrow and the path' },
+];
+
+/** The roles of one line of a category, in the order of the fields above. */
 function fieldsOf(group: ColorField['group'], row: ColorField['row']): ColorField[] {
-  return COLOR_FIELDS.filter((field) => field.group === group && field.row === row);
+  return [...COLOR_FIELDS, ...HEADER_FIELDS].filter((field) => field.group === group && field.row === row);
 }
 
 /** The categories of the window, each with a line for the selected and one for the not selected elements. */
@@ -90,10 +98,18 @@ const COLOR_GROUPS: ColorGroup[] = [
     rows: [{ key: 'lines', title: '', fields: fieldsOf('lines', 'single') }] },
 ];
 
+/** The categories of the defaults: the head of the preview first, then the same as a menu. */
+const DEFAULT_GROUPS: ColorGroup[] = [
+  { key: 'header', title: 'Header',
+    rows: [{ key: 'header', title: '', fields: fieldsOf('header', 'single') }] },
+  ...COLOR_GROUPS,
+];
+
 /**
- * Floating window with the colors of one menu, in the manner of the preview window: it can be dragged by
- * its title bar and closed. A role that is not set follows the palette of the preview, so a menu without
- * colors looks as before.
+ * Floating window with the colors of the menu structure, in the manner of the preview window: it can be
+ * dragged by its title bar and closed. The tab Menu holds the colors of the selected menu, the tab
+ * Defaults the colors every menu falls back to, plus the head of the preview. A role that is not set
+ * follows the defaults, then the palette of the preview, so a menu without colors looks as before.
  */
 @Component({
   selector: 'app-menu-colors',
@@ -115,31 +131,67 @@ export class MenuColorsComponent {
   readonly x = signal(120);
   readonly y = signal(90);
 
+  /** Tab that is shown: the colors of the menu, or the defaults of the user interface. */
+  readonly tab = signal<'menu' | 'defaults'>('menu');
+
   /** Changes whenever the user interface is touched; the menu objects are mutated in place. */
   private readonly revision = computed(() => this.store.metaOf(this.device())?.revision ?? 0);
 
-  /** The colors of the menu; copied on every revision, so the window follows changes made here. */
-  readonly colors = computed<MenuColors>(() => {
+  /** Colors of the selected menu; copied on every revision, so the window follows changes made here. */
+  private readonly menuColors = computed<MenuColors>(() => {
     this.revision();
     return { ...this.node().colors };
   });
 
-  /** The categories of the window with their lines of color roles. */
-  readonly colorGroups = COLOR_GROUPS;
+  /** Colors every menu falls back to; empty while the user interface has none. */
+  readonly defaults = computed<MenuDefaults>(() => {
+    this.revision();
+    return { ...(this.store.metaOf(this.device())?.document.menuDefaults ?? {}) };
+  });
 
-  /** Sets one color role of the menu; roles that are not set follow the palette of the preview. */
-  setColor(key: MenuColorKey, value: string): void {
+  /** Categories of the shown tab. */
+  readonly colorGroups = computed<ColorGroup[]>(() => (this.tab() === 'defaults' ? DEFAULT_GROUPS : COLOR_GROUPS));
+
+  /** Colors of the shown tab as they are stored: the menu's own ones, or the defaults. */
+  readonly own = computed<Record<string, string | undefined>>(() => (this.tab() === 'defaults'
+    ? this.defaults() as Record<string, string | undefined>
+    : this.menuColors() as Record<string, string | undefined>));
+
+  /** What the window shows next to the title. */
+  readonly subject = computed(() => (this.tab() === 'defaults' ? 'Defaults of all menus' : this.node().label));
+
+  /** Hint below the roles, depending on the tab. */
+  readonly hint = computed(() => (this.tab() === 'defaults'
+    ? 'A role that is not set keeps the palette of the preview window.'
+    : 'A role that is not set shows the default of the Defaults tab, then the palette of the preview window.'));
+
+  /**
+   * The color of one role as the picker shows it: the one set here, else the default of the Defaults tab.
+   * A menu therefore starts from the defaults and only writes a value of its own when it is changed.
+   */
+  value(key: MenuDefaultKey): string | undefined {
+    return this.own()[key] ?? (this.tab() === 'menu' ? this.defaults()[key] : undefined);
+  }
+
+  /** Sets one role of the shown tab. */
+  setColor(key: MenuDefaultKey, value: string): void {
     if (!value) {
       return;
     }
-    this.node().colors[key] = value.toLowerCase();
-    this.touch();
+    const colors = this.editable();
+    if (colors) {
+      colors[key] = value.toLowerCase();
+      this.touch();
+    }
   }
 
-  /** Clears one color role: the role takes the color of the preview palette again. */
-  resetColor(key: MenuColorKey): void {
-    delete this.node().colors[key];
-    this.touch();
+  /** Clears one role of the shown tab: it follows the next level again. */
+  resetColor(key: MenuDefaultKey): void {
+    const colors = this.editable();
+    if (colors) {
+      delete colors[key];
+      this.touch();
+    }
   }
 
   /** Drags the window by its title bar. */
@@ -160,6 +212,18 @@ export class MenuColorsComponent {
     };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', up);
+  }
+
+  /** The colors of the shown tab as they are written: the menu itself, or the defaults of the file. */
+  private editable(): Record<string, string | undefined> | null {
+    if (this.tab() === 'menu') {
+      return this.node().colors as Record<string, string | undefined>;
+    }
+    const metaDocument = this.store.metaOf(this.device())?.document;
+    if (!metaDocument) {
+      return null;
+    }
+    return (metaDocument.menuDefaults ??= {}) as Record<string, string | undefined>;
   }
 
   private touch(): void {

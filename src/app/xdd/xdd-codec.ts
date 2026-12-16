@@ -34,7 +34,14 @@ import {
   sortDocument,
 } from '../model/device';
 
-import { fontSizeProperties, menuProperties, readFontSizeProperty, readMenuProperties } from './menu';
+import {
+  colorProperties,
+  fontSizeProperties,
+  menuProperties,
+  readColorsProperty,
+  readFontSizeProperty,
+  readMenuProperties,
+} from './menu';
 
 export class XddFormatError extends Error {
   constructor(message: string) {
@@ -158,6 +165,10 @@ export function parseXdd(xml: string): DeviceDocument {
   if (fontSize != null) {
     document.menuFontSize = fontSize;
   }
+  const defaults = readColorsProperty(characteristicsList);
+  if (defaults) {
+    document.menuDefaults = defaults;
+  }
   if (!document.productName) {
     document.productName = 'Unnamed';
   }
@@ -205,6 +216,7 @@ export function writeXdd(document: DeviceDocument, now = new Date()): string {
     ...textInfoLines(document.textInfo),
     ...menuProperties(document.menu, document).flatMap(([name, value]) => characteristicLines(name, [value])),
     ...fontSizeProperties(document).flatMap(([name, value]) => characteristicLines(name, [value])),
+    ...colorProperties(document).flatMap(([name, value]) => characteristicLines(name, [value])),
     '          </q1:characteristicsList>',
     '        </q1:capabilities>',
     '      </q1:DeviceFunction>',

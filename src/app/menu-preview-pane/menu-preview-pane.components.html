@@ -3,8 +3,8 @@
       <div class="pane" [class.sticky]="sticky()"
            [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''"
            [style.background-color]="colors().background || null"
-           [style.--pv-row-line]="colors().line || null"
-           [style.--pv-sticky-line]="colors().stickyLine || null">
+           [style.--pv-row-line]="rowLine()"
+           [style.--pv-sticky-line]="stickyLine()">
         @if (sticky()) {
           <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'" [class]="'align-' + alignment()"
                [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">

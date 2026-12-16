@@ -6,6 +6,7 @@ import {
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
+  colorProperties,
   createMenuTree,
   findMenu,
   isDangling,
@@ -14,6 +15,7 @@ import {
   menuProperties,
   moveMenu,
   moveMenuItem,
+  readColorsProperty,
   readMenuProperties,
   removeMenu,
   removeMenuItem,
@@ -184,5 +186,24 @@ describe('menu structure', () => {
       ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"colors":{"itemText":"red","line":"#AABBCC","stickyLine":"#12345","unknown":"#ffffff"}}'],
     ], meta)!;
     expect(readInvalid.root.colors).toEqual({ line: '#aabbcc' });
+  });
+
+  it('stores the defaults of a user interface and reads them back, invalid ones left out', () => {
+    const document = metaDocument();
+    expect(colorProperties(document)).toEqual([]);
+
+    document.menuDefaults = { background: '#F6F2E9', headerText: '#1c2422', headerBackground: '#efe9de', line: '#aabbcc' };
+    const properties = colorProperties(document);
+    expect(properties.map(([name]) => name)).toEqual(['CO_menuColors']);
+    // stored as set, read back in lower case like the colors of a single menu
+    expect(readColorsProperty(properties)).toEqual({
+      background: '#f6f2e9', headerText: '#1c2422', headerBackground: '#efe9de', line: '#aabbcc',
+    });
+
+    // only #RRGGBB survives; a property without a valid role reads as none at all
+    expect(readColorsProperty([['CO_menuColors', '{"headerText":"red","itemPressed":"#AABBCC"}']])).toEqual({ itemPressed: '#aabbcc' });
+    expect(readColorsProperty([['CO_menuColors', 'not json']])).toBeUndefined();
+    expect(readColorsProperty([['CO_menuColors', '{"headerText":"red"}']])).toBeUndefined();
+    expect(readColorsProperty([])).toBeUndefined();
   });
 });

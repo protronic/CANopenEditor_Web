@@ -13,11 +13,18 @@
     .pv-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px; background: transparent;
       font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
     .pv-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
-    .pv-screen { --pv-bg: #f6f2e9; --pv-ink: #1c2422; --pv-line: rgb(28 36 34 / 15%); --pv-row-line: rgb(28 36 34 / 8%);
+    /* -base is the palette of the preview: every pane sets --pv-row-line and --pv-sticky-line itself, so
+       the colours of one menu cannot reach the panes nested in it. --pv-row-bg and --pv-head-bg are the
+       backgrounds of the entries and of the head on their own: the menu background behind them does not
+       change them */
+    .pv-screen { --pv-bg: #f6f2e9; --pv-row-bg: #f6f2e9; --pv-head-bg: #f6f2e9; --pv-ink: #1c2422;
+      --pv-line: rgb(28 36 34 / 15%);
+      --pv-row-line-base: rgb(28 36 34 / 8%); --pv-sticky-line-base: rgb(28 36 34 / 15%);
       --pv-hover: rgb(28 36 34 / 8%); --pv-frame: #cfc7b6;
       flex: 1; min-height: 0; margin: 0.45rem; display: flex; flex-direction: column;
       background: var(--pv-bg); color: var(--pv-ink); border: 2px solid var(--pv-frame); border-radius: 6px; overflow: hidden; }
-    .pv-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--pv-line); }
+    .pv-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--pv-line);
+      background: var(--pv-head-bg); }
     .pv-back { flex: none; width: 1.6rem; height: 1.4rem; padding: 0; border: 1px solid var(--pv-line); border-radius: 4px;
       background: transparent; color: inherit; cursor: pointer; }
     .pv-path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.2rem; overflow: hidden;

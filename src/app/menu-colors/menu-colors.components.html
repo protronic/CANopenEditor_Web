@@ -2,31 +2,38 @@
     <div class="mc-window" [style.left.px]="x()" [style.top.px]="y()">
       <div class="mc-titlebar" (pointerdown)="startMove($event)">
         <span class="mc-title">Colors</span>
-        <span class="mc-subject">{{ node().label }}</span>
+        <span class="mc-subject">{{ subject() }}</span>
         <button type="button" class="mc-close" (click)="closed.emit()" title="Close the colors" aria-label="Close colors">×</button>
       </div>
+      <div class="mc-tabs">
+        <button type="button" [class.active]="tab() === 'menu'" (click)="tab.set('menu')"
+                title="Colors of the selected menu">Menu</button>
+        <button type="button" [class.active]="tab() === 'defaults'" (click)="tab.set('defaults')"
+                title="Colors every menu falls back to, plus the head of the preview">Defaults</button>
+      </div>
       <div class="mc-body">
-        @for (group of colorGroups; track group.key) {
+        @for (group of colorGroups(); track group.key) {
           <div class="mc-group">
             <span class="mc-group-title">{{ group.title }}</span>
             @for (row of group.rows; track row.key) {
               <div class="mc-row">
                 <span class="mc-row-title">{{ row.title }}</span>
                 @for (field of row.fields; track field.key) {
-                  <div class="mc-color" [class.set]="!!colors()[field.key]" [title]="field.title">
+                  <div class="mc-color" [class.set]="!!own()[field.key]"
+                       [class.inherited]="!own()[field.key] && !!value(field.key)" [title]="field.title">
                     <label class="mc-pick">
-                      <input type="color" [ngModel]="colors()[field.key] || field.preset"
+                      <input type="color" [ngModel]="value(field.key) || field.preset"
                              (ngModelChange)="setColor(field.key, $event)" [attr.aria-label]="field.title" />
                       <span class="mc-label">{{ field.label }}</span>
                     </label>
-                    <button type="button" class="mc-reset" [disabled]="!colors()[field.key]" (click)="resetColor(field.key)"
-                            title="Back to the palette of the preview" aria-label="Reset">×</button>
+                    <button type="button" class="mc-reset" [disabled]="!own()[field.key]" (click)="resetColor(field.key)"
+                            title="Back to the next level: the defaults, then the palette of the preview" aria-label="Reset">×</button>
                   </div>
                 }
               </div>
             }
           </div>
         }
-        <p class="mc-hint">A role that is not set follows the palette of the preview window.</p>
+        <p class="mc-hint">{{ hint() }}</p>
       </div>
     </div>

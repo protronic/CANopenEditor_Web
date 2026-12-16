@@ -11,7 +11,7 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { DeviceDocument, OdEntry } from '../model/device';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColors, MenuNode, anchorFor, findMenu } from '../xdd/menu';
+import { MenuColorKey, MenuColors, MenuDefaults, MenuNode, anchorFor, findMenu } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -185,26 +185,35 @@ export class MenuPreviewPaneComponent {
     return this.shown()?.colors ?? {};
   });
 
+  /** Colors every menu falls back to; empty while the user interface has none. */
+  private readonly defaults = computed<MenuDefaults>(() => {
+    this.revision();
+    return this.meta()?.document.menuDefaults ?? {};
+  });
+
+  /** The color of one role: the one set for the menu, else the default of the file, else the palette. */
+  private color(key: MenuColorKey): string | null {
+    return this.colors()[key] ?? this.defaults()[key] ?? null;
+  }
+
   /**
    * Text color of a row, from the colors of the shown menu; null keeps the color of the preview. A role
    * of the selected element does not fall back on the role of the not selected one: the two are set
    * separately, and a menu that sets only one of them keeps the palette for the other.
    */
   rowText(row: PreviewRow, selected: boolean): string | null {
-    const colors = this.colors();
     if (row.kind === 'menu') {
-      return selected ? colors.submenuSelectedText ?? null : colors.submenuText ?? null;
+      return this.color(selected ? 'submenuSelectedText' : 'submenuText');
     }
-    return selected ? colors.itemSelectedText ?? null : colors.itemText ?? null;
+    return this.color(selected ? 'itemSelectedText' : 'itemText');
   }
 
   /** Background of a row, from the colors of the shown menu; null keeps the background of the preview. */
   rowBackground(row: PreviewRow, selected: boolean): string | null {
-    const colors = this.colors();
     if (row.kind === 'menu') {
-      return selected ? colors.submenuSelectedBackground ?? null : colors.submenuBackground ?? null;
+      return this.color(selected ? 'submenuSelectedBackground' : 'submenuBackground');
     }
-    return selected ? colors.itemSelectedBackground ?? null : colors.itemBackground ?? null;
+    return this.color(selected ? 'itemSelectedBackground' : 'itemBackground');
   }
 
   /** Background of a row while it is pressed; only a not selected entry or submenu has one. */
@@ -212,8 +221,15 @@ export class MenuPreviewPaneComponent {
     if (selected) {
       return null;
     }
-    return row.kind === 'menu' ? this.colors().submenuPressed ?? null : this.colors().itemPressed ?? null;
+    return row.kind === 'menu' ? this.color('submenuPressed') : this.color('itemPressed');
   }
+
+  /**
+   * Lines between the entries of this menu, and to a submenu it keeps next to them. Always a value: a
+   * nested pane has to set the colours itself, otherwise it inherits the lines of the pane it hangs in.
+   */
+  readonly rowLine = computed(() => this.color('line') ?? 'var(--pv-row-line-base)');
+  readonly stickyLine = computed(() => this.color('stickyLine') ?? 'var(--pv-sticky-line-base)');
 
   /**
    * Margin between the entry bar and the nested content of a sticky menu, on the cross axis of the

@@ -10,6 +10,11 @@
     .mc-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px;
       background: transparent; font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
     .mc-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
+    .mc-tabs { display: flex; gap: 0.3rem; padding: 0.3rem 0.6rem 0; border-bottom: 1px solid var(--line); background: #f7f4ee; }
+    .mc-tabs button { padding: 0.2rem 0.7rem; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0;
+      background: transparent; font-size: 0.78rem; color: var(--muted); cursor: pointer; }
+    .mc-tabs button:hover { color: var(--teal); }
+    .mc-tabs button.active { border-color: var(--line); background: white; color: var(--ink); font-weight: 600; }
     .mc-body { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.5rem 0.6rem; }
     .mc-group { display: flex; flex-direction: column; gap: 0.2rem; }
     .mc-group-title { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
@@ -19,6 +24,8 @@
     .mc-color { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1rem 0.3rem 0.1rem 0.15rem;
       border: 1px solid transparent; border-radius: 4px; color: var(--muted); font-size: 0.82rem; }
     .mc-color.set { border-color: var(--line); background: #f7f4ee; color: var(--ink); }
+    /* the value comes from the Defaults tab: shown here, but not set for this menu */
+    .mc-color.inherited { border: 1px dashed var(--line); }
     .mc-color input[type=color] { flex: none; width: 1.6rem; height: 1.3rem; padding: 0; border: 1px solid var(--line);
       border-radius: 3px; background: transparent; cursor: pointer; }
     .mc-pick { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }

@@ -53,6 +53,8 @@ function readAlignment(value: unknown): MenuAlignment {
 const MENU_PROPERTY_PREFIX = 'CO_menu:';
 const MENU_LABEL_PROPERTY_PREFIX = 'CO_menuLabel:';
 const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
+/** Characteristic of the user interface file holding the colors every menu falls back to. */
+const MENU_COLORS_PROPERTY = 'CO_menuColors';
 /** Characteristic of the user interface file holding the font size of the menu preview. */
 export const MENU_FONT_SIZE_PROPERTY = 'CO_menuFontSize';
 /** Default font size of the menu preview in pixels. */
@@ -105,34 +107,66 @@ export const MENU_COLOR_KEYS = [
 
 export type MenuColorKey = (typeof MENU_COLOR_KEYS)[number];
 
+/**
+ * Colors every menu falls back to when it does not set the role itself, and the colors of the head of the
+ * preview. They belong to the user interface, not to a single menu.
+ */
+export interface MenuDefaults extends MenuColors {
+  /** Text of the head of the preview: the back arrow and the path. */
+  headerText?: string;
+  /** Background of the head of the preview. */
+  headerBackground?: string;
+}
+
+/** The roles of the defaults, in the order the settings show them. */
+export const MENU_DEFAULT_KEYS = [...MENU_COLOR_KEYS, 'headerText', 'headerBackground'] as const;
+
+export type MenuDefaultKey = (typeof MENU_DEFAULT_KEYS)[number];
+
 /** A color as it is stored: #RRGGBB, nothing else. */
 const MENU_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
-/** Reads the colors of a menu from a stored value; missing or invalid roles are left out. */
-export function readMenuColors(value: unknown): MenuColors {
-  const colors: MenuColors = {};
+/** Reads the valid colors of a stored value; roles that are absent or invalid are left out. */
+function readColors<T extends object>(value: unknown, keys: readonly string[]): T {
+  const colors: Record<string, string> = {};
   if (!value || typeof value !== 'object') {
-    return colors;
+    return colors as T;
   }
-  for (const key of MENU_COLOR_KEYS) {
+  for (const key of keys) {
     const stored = (value as Record<string, unknown>)[key];
     if (typeof stored === 'string' && MENU_COLOR_PATTERN.test(stored)) {
       colors[key] = stored.toLowerCase();
     }
   }
-  return colors;
+  return colors as T;
 }
 
-/** The colors of a menu as stored; undefined when no role is set. */
-function storedMenuColors(colors: MenuColors): Record<string, string> | undefined {
+/** Reads the colors of a menu from a stored value; missing or invalid roles are left out. */
+export function readMenuColors(value: unknown): MenuColors {
+  return readColors<MenuColors>(value, MENU_COLOR_KEYS);
+}
+
+/** Reads the defaults of a user interface from a stored value; missing or invalid roles are left out. */
+export function readMenuDefaults(value: unknown): MenuDefaults {
+  return readColors<MenuDefaults>(value, MENU_DEFAULT_KEYS);
+}
+
+/** The colors as stored; undefined when no role is set. */
+function storedColors(colors: MenuColors | MenuDefaults, keys: readonly string[]): Record<string, string> | undefined {
+  const source = colors as Record<string, string | undefined>;
   const stored: Record<string, string> = {};
-  for (const key of MENU_COLOR_KEYS) {
-    const value = colors[key];
+  for (const key of keys) {
+    const value = source[key];
     if (value) {
       stored[key] = value;
     }
   }
   return Object.keys(stored).length ? stored : undefined;
+}
+
+/** The colors of a menu as stored; undefined when no role is set. */
+function storedMenuColors(colors: MenuColors): Record<string, string> | undefined {
+  return storedColors(colors, MENU_COLOR_KEYS);
 }
 
 /** The font size as a property of the user interface file; empty when the default is used. */
@@ -145,6 +179,28 @@ export function readFontSizeProperty(properties: [string, string][]): number | u
   const value = properties.find(([name]) => name === MENU_FONT_SIZE_PROPERTY)?.[1];
   const size = Number(value);
   return Number.isInteger(size) && size >= 6 && size <= 72 ? size : undefined;
+}
+
+/** The colors of the defaults as a property of the user interface file; empty when none is set. */
+export function colorProperties(document: DeviceDocument): [string, string][] {
+  const stored = storedColors(document.menuDefaults ?? {}, MENU_DEFAULT_KEYS);
+  return stored ? [[MENU_COLORS_PROPERTY, JSON.stringify(stored)]] : [];
+}
+
+/** The stored colors of the defaults; undefined when absent, unreadable or without a valid role. */
+export function readColorsProperty(properties: [string, string][]): MenuDefaults | undefined {
+  const value = properties.find(([name]) => name === MENU_COLORS_PROPERTY)?.[1];
+  if (!value) {
+    return undefined;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  const defaults = readMenuDefaults(data);
+  return Object.keys(defaults).length ? defaults : undefined;
 }
 
 export interface MenuNode {

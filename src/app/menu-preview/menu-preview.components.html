@@ -9,8 +9,12 @@
         </div>
         <button type="button" class="pv-close" (click)="closed.emit()" title="Close the preview" aria-label="Close preview">×</button>
       </div>
-      <div class="pv-screen" [style.font-size.px]="fontSize()">
-        <div class="pv-head">
+      <div class="pv-screen" [style.font-size.px]="fontSize()"
+           [style.--pv-bg]="defaults().background || null"
+           [style.--pv-row-line-base]="defaults().line || null"
+           [style.--pv-sticky-line-base]="defaults().stickyLine || null">
+        <div class="pv-head" [style.color]="defaults().headerText || null"
+             [style.background-color]="defaults().headerBackground || null">
           @if (currentId() !== rootId) {
             <button type="button" class="pv-back" (click)="back()" title="Back to the parent menu">◂</button>
           }

@@ -11,7 +11,7 @@
 import { Component, ElementRef, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MENU_ROOT_ID, MenuNode, findMenu, menuNodes } from '../xdd/menu';
+import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
 import { MenuPreviewPaneComponent, PreviewReveal, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 
@@ -88,6 +88,12 @@ export class MenuPreviewComponent {
   private readonly revision = computed(() => this.meta()?.revision ?? 0);
 
   private readonly tree = computed(() => this.meta()?.document.menu ?? null);
+
+  /** Colors every menu falls back to, with the head of the preview; empty while none is set. */
+  readonly defaults = computed<MenuDefaults>(() => {
+    this.revision();
+    return this.meta()?.document.menuDefaults ?? {};
+  });
 
   /** The menu shown in the root pane; falls back to the main menu if it was deleted meanwhile. */
   readonly currentNode = computed<MenuNode | null>(() => {

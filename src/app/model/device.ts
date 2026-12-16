@@ -8,7 +8,7 @@
     (at your option) any later version.
 */
 
-import type { MenuTree } from '../xdd/menu';
+import type { MenuDefaults, MenuTree } from '../xdd/menu';
 
 export type SchemaVersion = '1.0' | '1.1';
 
@@ -173,6 +173,8 @@ export interface DeviceDocument {
   menu?: MenuTree;
   /** Font size of the menu preview in pixels (user interface files only); undefined: default. */
   menuFontSize?: number;
+  /** Colors every menu falls back to (user interface files only); undefined: the palette of the preview. */
+  menuDefaults?: MenuDefaults;
   objects: OdEntry[];
 }
 
