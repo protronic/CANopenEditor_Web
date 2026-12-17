@@ -20,4 +20,5 @@ strictly to the project guidelines defined in this workspace.
 3. Plan your implementation steps and state them briefly before writing code.
 4. Implement the solution incrementally.
 5. Provide a clear summary of changes made and instructions for verification.
-6. Do not commit or push changes before the user has tested them in the browser.
+6  Always use American English spelling, grammar, and terminology in all generated text, including code comments, notes, descriptions, and documentation.
+7. Do not commit or push changes before the user has tested them in the browser.
