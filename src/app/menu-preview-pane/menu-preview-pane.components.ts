@@ -18,12 +18,11 @@ import {
   entryAt,
   fallbackOf,
   formatMetaAddress,
-  isValidMultiplier,
   numberOf,
   languagesOf,
   usedBy,
-  valueTexts,
 } from '../xdd/meta';
+import { previewValue } from './preview-value';
 
 /** One row of the simulated display: a submenu to enter or a linked object to select. */
 export interface PreviewRow {
@@ -463,27 +462,14 @@ export class MenuPreviewPaneComponent {
   }
 
   /**
-   * Value of a linked object as a display would show it: the text of a value list if the user interface
-   * defines one, else the default value of the object dictionary entry (the meta project holds only texts),
-   * scaled by the multiplier and with the unit.
+   * Value of a linked object as a display would show it: the text of the value list that belongs to the
+   * value the object holds, else that value of the object dictionary entry (the meta project holds only
+   * texts), scaled by the multiplier and with the unit.
    */
   private valueOf(meta: DeviceDocument, entry: OdEntry, address: MetaAddress): string {
-    const language = this.shownLanguage();
-    const fallback = this.fallback();
-    const unit = displayText(entry, 'unit', language, fallback);
-    const first = valueTexts(entry)[0];
-    if (first) {
-      return first.texts[language] || first.texts[fallback] || String(first.value);
-    }
     const od = this.store.odOf(this.meta()!);
     const used = od ? usedBy(od.document, meta, address)[0] : undefined;
     const source = used ? (used.sub ?? used.object) : entry;
-    const raw = numberOf(source.defaultValue);
-    if (/^(INTEGER|UNSIGNED|REAL)/.test(source.dataType) && raw != null) {
-      const valid = isValidMultiplier(source.multiplier);
-      const decimals = valid ? Math.min(9, (source.multiplier.split(/e/i)[0].split('.')[1] ?? '').length) : 0;
-      return (raw * (valid ? Number(source.multiplier) : 1)).toFixed(decimals) + (unit ? ' ' + unit : '');
-    }
-    return source.defaultValue + (unit ? ' ' + unit : '');
+    return previewValue(entry, source, numberOf(source.defaultValue), this.shownLanguage(), this.fallback());
   }
 }
