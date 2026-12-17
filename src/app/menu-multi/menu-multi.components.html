@@ -1,0 +1,92 @@
+
+    <div class="mmu-window" [style.left.px]="x()" [style.top.px]="y()">
+      <div class="mmu-titlebar" (pointerdown)="startMove($event)">
+        <span class="mmu-title">Multi object</span>
+        <span class="mmu-subject">{{ subject() }}</span>
+        <button type="button" class="mmu-close" (click)="closed.emit()" title="Close the multi object"
+                aria-label="Close multi object">×</button>
+      </div>
+      <div class="mmu-body">
+        <div class="mmu-labels">
+          @for (l of languages(); track l) {
+            <label class="mmu-lang" [class.fallback]="l === fallback()">
+              <span [title]="l === fallback() ? 'Fallback language' : ''">{{ l }}</span>
+              <input [ngModel]="multi().labels[l] || ''" (ngModelChange)="setLabel(l, $event)"
+                     [placeholder]="l !== fallback() ? (multi().labels[fallback()] || '') : 'Label'"
+                     [attr.aria-label]="'Label ' + l" />
+            </label>
+          }
+          <label class="mmu-inline" title="Text the display writes between two values of this row">
+            Separator
+            <input class="mmu-separator" type="text" [attr.maxlength]="separatorMax" spellcheck="false"
+                   [ngModel]="multi().separator" (ngModelChange)="setSeparator($event)"
+                   aria-label="Separator between the values" />
+          </label>
+        </div>
+
+        <div class="mmu-picker">
+          <input class="mmu-search" placeholder="Add object… (address, name, text)" [ngModel]="query()"
+                 (ngModelChange)="onQuery($event)" (focus)="pickerOpen.set(true)" (keydown)="onKey($event)"
+                 aria-label="Add or remove object" />
+          @if (pickerOpen()) {
+            <div class="mmu-matches">
+              @for (match of matches(); track match.key; let i = $index) {
+                @let shown = linked(match.address);
+                <div class="mmu-match" [class.active]="i === activeMatch()" [class.linked]="shown"
+                     (mousedown)="$event.preventDefault()" (click)="toggleMatch(match)"
+                     [title]="shown ? 'Remove from this multi object' : 'Add to this multi object'">
+                  <span class="mmu-address">{{ match.addressText }}</span>
+                  <span class="mmu-name">{{ match.name }}</span>
+                  <span class="mmu-text">{{ match.text }}</span>
+                  @if (shown) { <small class="mmu-tag">in row</small> }
+                </div>
+              } @empty {
+                <span class="hint mmu-none">No object matches.</span>
+              }
+              @if (moreMatches()) {
+                <span class="hint mmu-none">More objects match; refine the search.</span>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="mmu-scroll">
+          <table>
+            <thead>
+              <tr><th>Address</th><th>Name</th><th class="mmu-actions"></th></tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track $index; let i = $index) {
+                <tr [class.dangling]="row.dangling"
+                    [class.drop-before]="dropItem()?.index === i && !dropItem()?.after"
+                    [class.drop-after]="dropItem()?.index === i && dropItem()?.after"
+                    [class.dragging]="dragItem() === i"
+                    draggable="true" title="Drag to change the order"
+                    (dragstart)="onDragStart($event, i)" (dragover)="onDragOver($event, i)"
+                    (drop)="onDrop($event, i)" (dragend)="endDrag()">
+                  <td><span class="mmu-grip">⠿</span>{{ row.addressText }}</td>
+                  <td>
+                    @if (row.dangling) {
+                      <span class="mmu-tag warn" title="This address is not in the user interface (any more)">dangling</span>
+                    } @else {
+                      {{ row.text || row.name }}@if (row.text && row.text !== row.name) {<small class="mmu-tech">{{ row.name }}</small>}
+                    }
+                  </td>
+                  <td class="mmu-actions">
+                    <button type="button" class="quiet" (click)="edit(row)" [disabled]="row.dangling"
+                            title="Edit the texts of this object in the Localization tab" aria-label="Edit in Localization">✎</button>
+                    <button type="button" class="quiet" (click)="remove(i)" title="Remove from this multi object (the object stays)"
+                            aria-label="Remove from this multi object">🗑</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="mmu-empty-row"><td colspan="3" class="hint">No object in this multi object. The display shows the label alone.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <p class="mmu-hint">The display shows the label of this row, then the values of its objects, the
+          separator between two values.</p>
+      </div>
+    </div>

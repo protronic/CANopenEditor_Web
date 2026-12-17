@@ -10,7 +10,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
-import { MENU_ROOT_ID, addMenuItems, addMenuLink, addSubmenu, createMenuTree } from './menu';
+import { MENU_ROOT_ID, addMenuItems, addMenuLink, addMultiObject, addMultiObjectItems, addSubmenu, createMenuTree,
+  setMultiObjectLabel, setMultiObjectSeparator } from './menu';
 import { writeMenuC } from './menu-c';
 
 /** User interface with two languages and a few texts, as the Localization tab creates it. */
@@ -69,7 +70,7 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('#include "ui_menu.h"');
     // the main menu links the temperature, its submenu the digital output
     expect(content).toContain('static const uint16_t submenus_0[] = { 1 }; /* Mainmenu */');
-    expect(content).toContain('static const uint16_t items_0[] = { 0 }; /* Mainmenu */');
+    expect(content).toContain('static const ui_menu_row_t rows_0[] = { { UI_MENU_ROW_ITEM, 0 } }; /* Mainmenu */');
     expect(content).toContain('.labels = { "Antrieb", "Drive", NULL, NULL },');
     expect(content).toContain('.orientation = UI_MENU_HORIZONTAL,');
     expect(content).toContain('.anchor = UI_MENU_ANCHOR_BOTTOM,');
@@ -83,7 +84,8 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.font_px = 25,');
     expect(content).toContain('.max_depth = 4,');
     expect(content).toContain('.menu_count = 2,');
-    expect(content).toContain('.item_count = 2,');
+    expect(content).toContain('.rows = rows_0,');
+    expect(content).toContain('.row_count = 1,');
   });
 
   it('writes address, data type, unit, multiplier and value texts of the linked entries', () => {
@@ -161,10 +163,43 @@ describe('C export of the menu structure', () => {
     const menu = tree();
     addMenuItems(menu.root, [{ index: 0x2000, sub: 1 }]);
     const { content } = writeMenuC(document, null, menu);
-    expect(content).toContain('.item_count = 2,'); // temperature and output in the main menu
+    expect(content).toContain('.row_count = 2,'); // temperature and output in the main menu
     expect(content.match(/\.index = 0x2000,/g)).toHaveLength(1);
-    expect(content).toContain('static const uint16_t items_0[] = { 0, 1 }; /* Mainmenu */');
-    expect(content).toContain('static const uint16_t items_1[] = { 1 }; /* Menu 1 */');
+    expect(content).toContain('static const ui_menu_row_t rows_0[] = { { UI_MENU_ROW_ITEM, 0 }, { UI_MENU_ROW_ITEM, 1 } }; /* Mainmenu */');
+    expect(content).toContain('static const ui_menu_row_t rows_1[] = { { UI_MENU_ROW_ITEM, 1 } }; /* Menu 1 */');
+  });
+
+  it('writes a multi object with its label, its entries and its separator', () => {
+    const document = metaDocument();
+    const menu = tree();
+    const multi = addMultiObject(menu.root)!;
+    setMultiObjectLabel(multi, 'de', 'Antrieb');
+    setMultiObjectSeparator(multi, ' / ');
+    addMultiObjectItems(multi, [{ index: 0x2100, sub: 0 }, { index: 0x2000, sub: 1 }]);
+    const { content, warnings } = writeMenuC(document, null, menu);
+
+    // the addresses it shows, the label per language and the text between two values
+    expect(content).toContain('static const uint16_t multi_items_0[] = { 0, 1 }; /* Mainmenu */');
+    expect(content).toContain('static const ui_menu_multi_t menu_multis[] = {');
+    expect(content).toContain('      .labels = { "Antrieb", NULL, NULL, NULL },');
+    expect(content).toContain('      .items = multi_items_0,');
+    expect(content).toContain('      .item_count = 2,');
+    expect(content).toContain('      .separator = " / ",');
+    // the row of the multi object stands next to the linked entry of the menu, in display order
+    expect(content).toContain('static const ui_menu_row_t rows_0[] = { { UI_MENU_ROW_ITEM, 0 }, { UI_MENU_ROW_MULTI, 0 } }; /* Mainmenu */');
+    expect(content).toContain('.multis = menu_multis,');
+    expect(content).toContain('.multi_count = 1,');
+    // a linked entry is written once, so the object of the multi object is no second record
+    expect(content.match(/\.index = 0x2100,/g)).toHaveLength(1);
+    expect(warnings).not.toContainEqual(expect.stringContaining('multi object'));
+  });
+
+  it('reports a multi object without a label and without entries', () => {
+    const menu = tree();
+    addMultiObject(menu.root);
+    const { warnings } = writeMenuC(metaDocument(), null, menu);
+    expect(warnings).toContainEqual(expect.stringContaining('a multi object has no label in any language'));
+    expect(warnings).toContainEqual(expect.stringContaining('a multi object shows no object'));
   });
 
   it('escapes quotes and backslashes of the texts', () => {

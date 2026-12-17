@@ -20,6 +20,11 @@
  * Whether a menu asks for the PIN (Require PIN to display) is part of the tables too: the display then
  * keeps the row of that menu hidden until its lock was opened.
  *
+ * A multi object is part of the tables as well: ui_menu_multi_t holds its label per language, the entries
+ * whose values it shows and the text between two values. A menu keeps its rows in display order
+ * (ui_menu_row_t), each naming either a linked entry or one of these multi objects, so the display lists
+ * them in the order the editor shows.
+ *
  * A menu that names a UI template gets .ui_template = "<name>": the display then shows it with the
  * template its firmware registered under that name, and with its general renderer if it knows none.
  * The field in ui_menu_node_t of ui_menu.h is `const char * ui_template;`, NULL means no template.
@@ -44,6 +49,7 @@ import {
   MenuDefaults,
   MenuNode,
   MenuTree,
+  isMultiObject,
   menuNodes,
 } from './menu';
 import {
@@ -85,6 +91,16 @@ interface ItemRecord {
   multiplier: number;
   decimals: number;
   values: { value: number; texts: string[] }[];
+}
+
+/** A multi object as written into its table: the label of its row and the entries it shows. */
+interface MultiRecord {
+  /** Technical label of the menu it belongs to, for the comments of the export. */
+  menu: string;
+  labels: string[];
+  /** Positions in the item table, in display order. */
+  items: number[];
+  separator: string;
 }
 
 function cString(text: string): string {
@@ -247,9 +263,26 @@ export function writeMenuC(
     return items.length - 1;
   };
 
-  // the lists of the menus: submenu indices, then item indices, both in display order
+  // the lists of the menus: submenu indices, then the rows of the entries in display order. A multi object
+  // stands among the entries, so a row names either an entry or a multi object
   const submenuLists = nodes.map(({ node }) => node.children.map((child) => menuIndex.get(child.id) ?? 0));
-  const itemLists = nodes.map(({ node }) => node.items.map((address) => itemOf(address)));
+  const multis: MultiRecord[] = [];
+  const rowLists = nodes.map(({ node }) => node.entries.map((entry) => {
+    if (!isMultiObject(entry)) {
+      return `{ UI_MENU_ROW_ITEM, ${itemOf(entry)} }`;
+    }
+    const index = multis.length;
+    const labels = languages.map((language) => entry.labels[language] ?? '');
+    const items = entry.items.map((address) => itemOf(address));
+    multis.push({ menu: node.label, labels, items, separator: entry.separator });
+    if (!labels.some((text) => text)) {
+      warnings.push(`"${node.label}": a multi object has no label in any language, the display shows its values without a name. Export again after adding a label.`);
+    }
+    if (!items.length) {
+      warnings.push(`"${node.label}": a multi object shows no object, the display shows its label alone. Export again after adding one.`);
+    }
+    return `{ UI_MENU_ROW_MULTI, ${index} }`;
+  }));
 
   // the defaults are always written: the roles the file sets, and the palette of the preview for the rest.
   // A menu writes only its own roles, so a display takes the menu first, then these defaults, and its own
@@ -260,8 +293,8 @@ export function writeMenuC(
   if (!nodes.length) {
     warnings.push('The menu structure is empty; only an empty main menu is exported.');
   }
-  if (nodes.length > 0xffff || items.length > 0xffff) {
-    warnings.push('The menu structure is too large for the exported tables (more than 65535 menus or entries).');
+  if (nodes.length > 0xffff || items.length > 0xffff || multis.length > 0xffff) {
+    warnings.push('The menu structure is too large for the exported tables (more than 65535 menus, entries or multi objects).');
   }
   if (languagesOf(meta).length > MENU_C_LANGUAGE_SLOTS) {
     notes.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
@@ -303,14 +336,15 @@ export function writeMenuC(
   });
   out.push('');
 
-  out.push('/* linked entries of each menu, in display order */');
-  nodes.forEach(({ node }, position) => {
-    const list = itemLists[position];
-    if (list.length) {
-      out.push(`static const uint16_t items_${position}[] = { ${list.join(', ')} }; /* ${node.label} */`);
-    }
-  });
-  out.push('');
+  if (multis.length) {
+    out.push('/* the entries each multi object shows, in display order */');
+    multis.forEach((multi, position) => {
+      if (multi.items.length) {
+        out.push(`static const uint16_t multi_items_${position}[] = { ${multi.items.join(', ')} }; /* ${multi.menu} */`);
+      }
+    });
+    out.push('');
+  }
 
   const withValues = items.filter((item) => item.values.length);
   if (withValues.length) {
@@ -352,11 +386,37 @@ export function writeMenuC(
   out.push('};');
   out.push('');
 
+  if (multis.length) {
+    out.push('/* the multi objects of the menus: a label, the entries it shows and the text between two values */');
+    out.push('static const ui_menu_multi_t menu_multis[] = {');
+    multis.forEach((multi, position) => {
+      out.push(`    { /* ${multi.menu} */`);
+      out.push(`      .labels = ${languageRow(multi.labels)},`);
+      if (multi.items.length) {
+        out.push(`      .items = multi_items_${position},`);
+        out.push(`      .item_count = ${multi.items.length},`);
+      }
+      out.push(`      .separator = ${cString(multi.separator)},`);
+      out.push('    },');
+    });
+    out.push('};');
+    out.push('');
+  }
+
+  out.push('/* the rows of each menu in display order: a linked entry or a multi object */');
+  nodes.forEach(({ node }, position) => {
+    const rows = rowLists[position];
+    if (rows.length) {
+      out.push(`static const ui_menu_row_t rows_${position}[] = { ${rows.join(', ')} }; /* ${node.label} */`);
+    }
+  });
+  out.push('');
+
   out.push('/* the menus; index 0 is the main menu, submenus refer to the position in this table */');
   out.push('static const ui_menu_node_t menus[] = {');
   nodes.forEach(({ node }, position) => {
     const submenus = submenuLists[position];
-    const linked = itemLists[position];
+    const rows = rowLists[position];
     out.push(`    { /* ${node.label} */`);
     out.push(`      .name = ${cString(node.label)},`);
     if (node.uiTemplate) {
@@ -381,9 +441,9 @@ export function writeMenuC(
       out.push(`      .submenus = submenus_${position},`);
       out.push(`      .submenu_count = ${submenus.length},`);
     }
-    if (linked.length) {
-      out.push(`      .items = items_${position},`);
-      out.push(`      .item_count = ${linked.length},`);
+    if (rows.length) {
+      out.push(`      .rows = rows_${position},`);
+      out.push(`      .row_count = ${rows.length},`);
     }
     /* every role is written: a role this menu does not set is UI_MENU_COLOR_NONE and follows the
        defaults, so that black is a color of its own */
@@ -428,6 +488,10 @@ export function writeMenuC(
   out.push(`    .menu_count = ${Math.max(1, nodes.length)},`);
   out.push(`    .items = menu_items,`);
   out.push(`    .item_count = ${items.length},`);
+  if (multis.length) {
+    out.push(`    .multis = menu_multis,`);
+    out.push(`    .multi_count = ${multis.length},`);
+  }
   out.push('};');
   out.push('');
 

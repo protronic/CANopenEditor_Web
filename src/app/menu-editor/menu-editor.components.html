@@ -77,7 +77,7 @@
                     </span>
                   }
                   <span class="mn-text">{{ row.text }}</span>
-                  <small class="mn-count" title="Linked objects">{{ row.node.items.length }}</small>
+                  <small class="mn-count" title="Entries of this menu: linked objects and multi objects">{{ row.node.entries.length }}</small>
                 </div>
               }
             </div>
@@ -187,29 +187,34 @@
             }
 
             @if (!isLink(node)) {
-              <div class="mn-picker">
-                <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
-                       (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
-                @if (pickerOpen) {
-                  <div class="mn-matches">
-                    @for (match of matches(); track match.key; let i = $index) {
-                      @let linked = isLinked(node, match.address);
-                      <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
-                           (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
-                           [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
-                        <span class="mn-address">{{ match.addressText }}</span>
-                        <span class="mn-name">{{ match.name }}</span>
-                        <span class="mn-text">{{ match.text }}</span>
-                        @if (linked) { <small class="mn-tag">in menu</small> }
-                      </div>
-                    } @empty {
-                      <span class="hint mn-none">No object matches.</span>
-                    }
-                    @if (moreMatches()) {
-                      <span class="hint mn-none">More objects match; refine the search.</span>
-                    }
-                  </div>
-                }
+              <div class="mn-picker-row">
+                <div class="mn-picker">
+                  <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
+                         (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
+                  @if (pickerOpen) {
+                    <div class="mn-matches">
+                      @for (match of matches(); track match.key; let i = $index) {
+                        @let linked = isLinked(node, match.address);
+                        <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
+                             (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
+                             [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
+                          <span class="mn-address">{{ match.addressText }}</span>
+                          <span class="mn-name">{{ match.name }}</span>
+                          <span class="mn-text">{{ match.text }}</span>
+                          @if (linked) { <small class="mn-tag">in menu</small> }
+                        </div>
+                      } @empty {
+                        <span class="hint mn-none">No object matches.</span>
+                      }
+                      @if (moreMatches()) {
+                        <span class="hint mn-none">More objects match; refine the search.</span>
+                      }
+                    </div>
+                  }
+                </div>
+                <!-- the button stands at the right end of the search row, beside the matches it does not cover -->
+                <button type="button" class="quiet mn-add-multi" (click)="addMultiObject(node)"
+                        title="Add a row that shows the values of several objects next to a label of its own">Add multi object</button>
               </div>
   
               <div class="mn-scroll">
@@ -218,30 +223,56 @@
                     <tr><th>Address</th><th>Name</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th><th class="mn-actions"></th></tr>
                   </thead>
                   <tbody>
-                    @for (row of itemRows(); track $index; let i = $index) {
-                      <tr [class.dangling]="row.dangling" [class.drop-before]="dropItem?.index === i && !dropItem?.after"
+                    @for (row of entryRows(); track $index; let i = $index) {
+                      <tr [class.multi-row]="row.kind === 'multi'"
+                          [class.dangling]="row.kind === 'item' && row.row.dangling"
+                          [class.drop-before]="dropItem?.index === i && !dropItem?.after"
                           [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
-                          [class.mn-revealed]="revealedKey() === row.key"
+                          [class.mn-revealed]="(row.kind === 'item' && revealedKey() === row.row.key)
+                                              || (row.kind === 'multi' && revealedMulti() === row.multi)"
                           draggable="true" title="Drag to change the order"
-                          (dblclick)="edit(row)" (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
+                          (dblclick)="row.kind === 'item' ? edit(row.row) : editMultiObject(row.multi)"
+                          (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
                           (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
-                        <td><span class="mn-grip">⠿</span>{{ row.addressText }}</td>
-                        <td>
-                          @if (row.dangling) {
-                            <span class="mn-tag warn" title="This address is not in the user interface (any more)">dangling</span>
-                          } @else {
-                            {{ row.text || row.name }}@if (row.text && row.text !== row.name) {<small class="mn-tech">{{ row.name }}</small>}
-                          }
-                        </td>
-                        <td class="export-col">
-                          @if (!row.dangling) {
-                            @if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}
-                          }
-                        </td>
-                        <td class="mn-actions">
-                          <button type="button" class="quiet" (click)="edit(row)" [disabled]="row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
-                          <button type="button" class="quiet" (click)="removeItem(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
-                        </td>
+                        @if (row.kind === 'multi') {
+                          <!-- a multi object shows the values of several objects in one row: the address column
+                               names what it is, the name column carries its label and the addresses in brackets -->
+                          <td title="A multi object shows the values of its objects in one row">
+                            <span class="mn-grip">⠿</span><span class="mn-tag">multi object</span>
+                          </td>
+                          <td>
+                            <span [class.mn-multi-label]="!row.label">{{ row.label || '(no label)' }}</span>
+                            <small class="mn-tech">({{ row.addresses || 'no object' }})</small>
+                            <small class="mn-tech" title="Text the display writes between two values">sep “{{ row.multi.separator }}”</small>
+                          </td>
+                          <td class="export-col">
+                            <span class="fw-none" title="A multi object is not exported into the firmware yet">━</span>
+                          </td>
+                          <td class="mn-actions">
+                            <button type="button" class="quiet" (click)="editMultiObject(row.multi)"
+                                    title="Edit the labels, the objects and the separator of this multi object" aria-label="Edit multi object">✎</button>
+                            <button type="button" class="quiet" (click)="removeEntry(node, i)"
+                                    title="Remove the multi object from this menu (the objects stay in the user interface)" aria-label="Remove multi object">🗑</button>
+                          </td>
+                        } @else {
+                          <td><span class="mn-grip">⠿</span>{{ row.row.addressText }}</td>
+                          <td>
+                            @if (row.row.dangling) {
+                              <span class="mn-tag warn" title="This address is not in the user interface (any more)">dangling</span>
+                            } @else {
+                              {{ row.row.text || row.row.name }}@if (row.row.text && row.row.text !== row.row.name) {<small class="mn-tech">{{ row.row.name }}</small>}
+                            }
+                          </td>
+                          <td class="export-col">
+                            @if (!row.row.dangling) {
+                              @if (row.row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}
+                            }
+                          </td>
+                          <td class="mn-actions">
+                            <button type="button" class="quiet" (click)="edit(row.row)" [disabled]="row.row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
+                            <button type="button" class="quiet" (click)="removeEntry(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
+                          </td>
+                        }
                       </tr>
                     } @empty {
                       <tr class="mn-empty-row"><td colspan="4" class="hint">No objects in this menu. Use “Add object…” above.</td></tr>
@@ -258,6 +289,14 @@
         <app-menu-colors [node]="node" [device]="device()" [(x)]="colorsX" [(y)]="colorsY"
                          (moved)="colorsMoved = true" [style.visibility]="colorsPlaced() ? null : 'hidden'"
                          (closed)="toggleColors()" />
+      }
+
+      @if (editingMulti(); as multi) {
+        <app-menu-multi [multi]="multi" [device]="device()" [languages]="languages()"
+                        [language]="shownLanguage()" [fallback]="fallback()"
+                        [(x)]="multiX" [(y)]="multiY" (moved)="multiMoved = true"
+                        [style.visibility]="multiPlaced() ? 'visible' : 'hidden'" (closed)="closeMulti()"
+                        (showMeta)="showMeta.emit()" />
       }
     } @else {
       <section class="empty">

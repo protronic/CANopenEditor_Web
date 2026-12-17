@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
 import {
+  DEFAULT_MULTI_SEPARATOR,
   MENU_ROOT_ID,
+  MULTI_SEPARATOR_MAX_LENGTH,
   addMenuItems,
   addMenuLink,
+  addMultiObject,
+  addMultiObjectItems,
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
@@ -15,6 +19,7 @@ import {
   isLinkTargetMissing,
   isMenuEmpty,
   isMenuLink,
+  isMultiObject,
   menuChildToward,
   menuDropZone,
   menuLinkTargets,
@@ -24,12 +29,16 @@ import {
   menuStickyRoot,
   moveMenu,
   moveMenuBeside,
-  moveMenuItem,
+  moveMenuEntry,
+  moveMultiObjectItem,
   readColorsProperty,
   readMenuProperties,
   removeMenu,
-  removeMenuItem,
+  removeMenuEntry,
+  removeMultiObjectItem,
   setLinkTargetId,
+  setMultiObjectLabel,
+  setMultiObjectSeparator,
 } from './menu';
 
 function metaDocument() {
@@ -91,7 +100,7 @@ describe('menu structure', () => {
     expect(addSubmenu(tree, link.id)).toBeNull();
     expect(addMenuLink(tree, link.id)).toBeNull();
     expect(addMenuItems(link, [{ index: 0x2000, sub: 0 }])).toBe(0);
-    expect(link.items).toEqual([]);
+    expect(link.entries).toEqual([]);
     expect(canMoveMenu(tree, two.id, link.id)).toBe(false);
     // the link itself stays a menu of the tree: it is sorted and moved like one
     expect(canMoveMenuBeside(tree, link.id, two.id)).toBe(true);
@@ -158,7 +167,7 @@ describe('menu structure', () => {
     expect(findMenu(inconsistent, '1')!.linkTargetId).toBe('');
     const withEntries = findMenu(inconsistent, '2')!;
     expect(withEntries.linkTargetId).toBe('0');
-    expect(withEntries.items).toEqual([]);
+    expect(withEntries.entries).toEqual([]);
   });
 
   it('starts a jump through a link at the highest sticky menu above the target', () => {
@@ -300,13 +309,99 @@ describe('menu structure', () => {
     expect(addMenuItems(tree.root, [speed, low, speed])).toBe(2);
     expect(addMenuItems(one, [speed])).toBe(1);
 
-    expect(moveMenuItem(tree.root, 0, 1)).toBe(true);
-    expect(tree.root.items).toEqual([low, speed]);
-    expect(moveMenuItem(tree.root, 0, 2)).toBe(false);
+    expect(moveMenuEntry(tree.root, 0, 1)).toBe(true);
+    expect(tree.root.entries).toEqual([low, speed]);
+    expect(moveMenuEntry(tree.root, 0, 2)).toBe(false);
 
-    expect(removeMenuItem(tree.root, 1)).toBe(true);
-    expect(tree.root.items).toEqual([low]);
-    expect(one.items).toEqual([speed]);
+    expect(removeMenuEntry(tree.root, 1)).toBe(true);
+    expect(tree.root.entries).toEqual([low]);
+    expect(one.entries).toEqual([speed]);
+  });
+
+  it('adds a multi object to a menu, with the default separator and without entries', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const link = addMenuLink(tree, MENU_ROOT_ID)!;
+
+    const multi = addMultiObject(one)!;
+    expect(multi).toEqual({ multi: true, labels: {}, items: [], separator: DEFAULT_MULTI_SEPARATOR });
+    expect(one.entries).toEqual([multi]);
+    // a link opens a menu and holds nothing of its own, so it takes no multi object
+    expect(addMultiObject(link)).toBeNull();
+    expect(link.entries).toEqual([]);
+    expect(isMenuEmpty(tree)).toBe(false);
+
+    // a multi object is one entry among the others: it is sorted and removed like a linked entry
+    addMenuItems(one, [{ index: 0x2000, sub: 0 }]);
+    expect(moveMenuEntry(one, 1, 0)).toBe(true);
+    expect(one.entries[0]).toEqual({ index: 0x2000, sub: 0 });
+    expect(removeMenuEntry(one, 1)).toBe(true);
+    expect(one.entries).toEqual([{ index: 0x2000, sub: 0 }]);
+  });
+
+  it('shows the entries of a multi object once each, in the order they are set in', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const multi = addMultiObject(one)!;
+    const speed = { index: 0x2000, sub: 0 };
+    const low = { index: 0x2100, sub: 1 };
+    const high = { index: 0x2100, sub: 2 };
+
+    expect(addMultiObjectItems(multi, [speed, low, speed, high])).toBe(3);
+    expect(multi.items).toEqual([speed, low, high]);
+    // an entry may stand in the menu itself and in one of its multi objects at the same time
+    expect(addMenuItems(one, [low])).toBe(1);
+
+    setMultiObjectLabel(multi, 'en', 'Limits');
+    setMultiObjectLabel(multi, 'de', 'Grenzen');
+    setMultiObjectLabel(multi, 'en', '');
+    expect(multi.labels).toEqual({ de: 'Grenzen' });
+
+    setMultiObjectSeparator(multi, ' | ');
+    expect(multi.separator).toBe(' | ');
+    setMultiObjectSeparator(multi, '1'.repeat(MULTI_SEPARATOR_MAX_LENGTH + 2));
+    expect(multi.separator).toBe('1'.repeat(MULTI_SEPARATOR_MAX_LENGTH));
+
+    expect(moveMultiObjectItem(multi, 2, 0)).toBe(true);
+    expect(multi.items).toEqual([high, speed, low]);
+    expect(moveMultiObjectItem(multi, 0, 3)).toBe(false);
+    expect(removeMultiObjectItem(multi, 1)).toBe(true);
+    expect(multi.items).toEqual([high, low]);
+  });
+
+  it('stores a multi object in the list of the entries and reads it back, wherever it stands', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    addMenuItems(tree.root, [{ index: 0x2000, sub: 0 }]);
+    const multi = addMultiObject(tree.root)!;
+    setMultiObjectLabel(multi, 'de', 'Grenzen');
+    setMultiObjectLabel(multi, 'en', 'Limits');
+    setMultiObjectSeparator(multi, ' | ');
+    addMultiObjectItems(multi, [{ index: 0x2100, sub: null }, { index: 0x2100, sub: 1 }]);
+
+    const properties = menuProperties(tree, meta);
+    expect(properties).toContainEqual(['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":["0x2000",{"multi":true,"labels":{"de":"Grenzen","en":"Limits"},"items":["0x2100","0x2100:01"],"separator":" | "}],"orientation":"vertical","anchor":"left","sticky":false,"alignment":"start","hspace":0,"vspace":0}']);
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(read).toEqual(tree);
+    expect(findMenu(read, one.id)!.entries).toEqual([]);
+    const stored = read.root.entries[1];
+    expect(isMultiObject(stored)).toBe(true);
+    const addresses = isMultiObject(stored) ? stored.items : [];
+    expect(addresses.map((address) => isDangling(meta, address))).toEqual([false, false]);
+  });
+
+  it('reads a multi object that stood apart in an older file and corrects what it cannot use', () => {
+    const meta = metaDocument();
+    const read = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":["0x2000"],"multi":['
+        + '{"labels":{"de":5},"items":["nonsense"],"separator":"123456789"},"not a record"]}'],
+    ], meta)!;
+    expect(read.root.entries).toEqual([
+      { index: 0x2000, sub: 0 },
+      { multi: true, labels: {}, items: [], separator: '12345678' },
+    ]);
   });
 
   it('is stored as properties and read back, dangling addresses included', () => {
@@ -333,7 +428,7 @@ describe('menu structure', () => {
     const read = readMenuProperties(properties, meta)!;
     expect(read).toEqual(tree);
     expect(read.root.children.map((node) => node.id)).toEqual([one.id, two.id]);
-    const items = findMenu(read, child.id)!.items;
+    const items = findMenu(read, child.id)!.entries;
     expect(items.map((item) => isDangling(meta, item))).toEqual([false, false, true]);
   });
 
@@ -346,7 +441,7 @@ describe('menu structure', () => {
     ], metaDocument())!;
     expect(menuNodes(read).map((entry) => entry.node.id).sort()).toEqual(['0', '1', '2', '3']);
     expect(findMenu(read, '3')!.parentId).toBe(MENU_ROOT_ID);
-    expect(findMenu(read, '2')!.items).toEqual([]);
+    expect(findMenu(read, '2')!.entries).toEqual([]);
     // orientation and anchor are read; invalid values fall back to the defaults (vertical, left)
     expect(findMenu(read, '1')!.orientation).toBe('horizontal');
     expect(findMenu(read, '1')!.anchor).toBe('bottom');

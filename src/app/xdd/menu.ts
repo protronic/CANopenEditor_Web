@@ -242,6 +242,45 @@ export function readColorsProperty(properties: [string, string][]): MenuDefaults
   return Object.keys(defaults).length ? defaults : undefined;
 }
 
+/** Default for the text between the values of a multi object: a comma and a space. */
+export const DEFAULT_MULTI_SEPARATOR = ', ';
+/** Longest separator of a multi object in characters. */
+export const MULTI_SEPARATOR_MAX_LENGTH = 8;
+
+/**
+ * A row of a menu that shows the values of several linked entries next to a label of its own. The display
+ * reads the entries one after another and writes the separator between two values, so a menu shows a
+ * combination of values as one line; the label takes the place of the names of the entries. An entry may
+ * be linked in several multi objects.
+ */
+export interface MenuMultiObject {
+  /** Marks the record: an entry that carries it is a multi object, a linked entry is a plain address. */
+  multi: true;
+  /** Label of the row per language. */
+  labels: Record<string, string>;
+  /** Linked entries whose values the row shows, in display order. */
+  items: MetaAddress[];
+  /** Text between two values; '' puts nothing between them. */
+  separator: string;
+}
+
+/**
+ * An entry of a menu: a linked entry of the user interface, or a multi object that shows the values of
+ * several of them next to a label of its own. Both stand in one list, so a menu sorts them together and
+ * the display shows them in that order.
+ */
+export type MenuEntry = MetaAddress | MenuMultiObject;
+
+/** True if an entry of a menu is a multi object and not a linked entry of the user interface. */
+export function isMultiObject(entry: MenuEntry): entry is MenuMultiObject {
+  return (entry as MenuMultiObject).multi === true;
+}
+
+/** True if an entry of a menu is a linked entry of the user interface. */
+export function isMenuItem(entry: MenuEntry): entry is MetaAddress {
+  return !isMultiObject(entry);
+}
+
 export interface MenuNode {
   id: string;
   /** Null for the main menu. */
@@ -251,8 +290,8 @@ export interface MenuNode {
   /** Display label per language. */
   labels: Record<string, string>;
   children: MenuNode[];
-  /** Linked entries of the user interface in display order; an entry may be linked in several menus. */
-  items: MetaAddress[];
+  /** Entries of the user interface in display order, each either a linked entry or a multi object. */
+  entries: MenuEntry[];
   /** Arrangement of the entries of this menu on the display; vertical by default. */
   orientation: MenuOrientation;
   /** Side the entries are anchored to; top/bottom when horizontal, left/right when vertical. */
@@ -293,7 +332,7 @@ export interface MenuTree {
 export function createMenuTree(): MenuTree {
   return {
     root: {
-      id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
+      id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], entries: [],
       orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, requirePin: false,
       alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE, colors: {},
       uiTemplate: '', linkTargetId: null,
@@ -305,7 +344,7 @@ export function createMenuTree(): MenuTree {
 /** True if the tree holds nothing worth saving: only an empty main menu and the default depth and arrangement. */
 export function isMenuEmpty(tree: MenuTree): boolean {
   const root = tree.root;
-  return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
+  return root.children.length === 0 && root.entries.length === 0 && Object.keys(root.labels).length === 0
     && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky
     && !root.requirePin
     && root.alignment === DEFAULT_MENU_ALIGNMENT
@@ -435,7 +474,7 @@ function createNode(tree: MenuTree, parent: MenuNode, parentId: string, linkTarg
     label: nextLabel(parent),
     labels: {},
     children: [],
-    items: [],
+    entries: [],
     orientation: DEFAULT_MENU_ORIENTATION,
     anchor: DEFAULT_MENU_ANCHOR,
     sticky: false,
@@ -629,31 +668,95 @@ export function addMenuItems(node: MenuNode, addresses: MetaAddress[]): number {
   }
   let added = 0;
   for (const address of addresses) {
-    if (!node.items.some((item) => sameAddress(item, address))) {
-      node.items.push({ index: address.index, sub: address.sub });
+    if (!node.entries.some((entry) => isMenuItem(entry) && sameAddress(entry, address))) {
+      node.entries.push({ index: address.index, sub: address.sub });
       added++;
     }
   }
   return added;
 }
 
-/** Removes the link at a position of a menu; the entry itself and its links in other menus stay. */
-export function removeMenuItem(node: MenuNode, position: number): boolean {
-  if (position < 0 || position >= node.items.length) {
+/** Removes the entry at a position of a menu, be it a linked entry or a multi object; the objects stay. */
+export function removeMenuEntry(node: MenuNode, position: number): boolean {
+  if (position < 0 || position >= node.entries.length) {
     return false;
   }
-  node.items.splice(position, 1);
+  node.entries.splice(position, 1);
   return true;
 }
 
-/** Moves a linked entry within its menu, so that it ends up at position `to` of the new order. */
-export function moveMenuItem(node: MenuNode, from: number, to: number): boolean {
-  const last = node.items.length - 1;
+/** Moves an entry of a menu, so that it ends up at position `to` of the new order. */
+export function moveMenuEntry(node: MenuNode, from: number, to: number): boolean {
+  const last = node.entries.length - 1;
   if (from < 0 || from > last || to < 0 || to > last || from === to) {
     return false;
   }
-  const [item] = node.items.splice(from, 1);
-  node.items.splice(to, 0, item);
+  const [entry] = node.entries.splice(from, 1);
+  node.entries.splice(to, 0, entry);
+  return true;
+}
+
+/** A multi object without label and entries: the default separator only. */
+export function createMultiObject(): MenuMultiObject {
+  return { multi: true, labels: {}, items: [], separator: DEFAULT_MULTI_SEPARATOR };
+}
+
+/**
+ * Adds a multi object at the end of the entries of a menu; null for a link, which opens a menu and holds
+ * nothing. Its label and its entries are filled in afterwards, so the row starts as an empty line.
+ */
+export function addMultiObject(node: MenuNode): MenuMultiObject | null {
+  if (isMenuLink(node)) {
+    return null;
+  }
+  const multi = createMultiObject();
+  node.entries.push(multi);
+  return multi;
+}
+
+/** Sets the label of a multi object in one language; '' takes it out again. */
+export function setMultiObjectLabel(multi: MenuMultiObject, language: string, value: string): void {
+  if (value) {
+    multi.labels[language] = value;
+  } else {
+    delete multi.labels[language];
+  }
+}
+
+/** Sets the text between the values; it is cut to MULTI_SEPARATOR_MAX_LENGTH characters. */
+export function setMultiObjectSeparator(multi: MenuMultiObject, value: string): void {
+  multi.separator = value.slice(0, MULTI_SEPARATOR_MAX_LENGTH);
+}
+
+/** Links entries in a multi object; entries it already shows are skipped. Returns the number added. */
+export function addMultiObjectItems(multi: MenuMultiObject, addresses: MetaAddress[]): number {
+  let added = 0;
+  for (const address of addresses) {
+    if (!multi.items.some((item) => sameAddress(item, address))) {
+      multi.items.push({ index: address.index, sub: address.sub });
+      added++;
+    }
+  }
+  return added;
+}
+
+/** Removes the entry at a position of a multi object; the entry itself stays in the user interface. */
+export function removeMultiObjectItem(multi: MenuMultiObject, position: number): boolean {
+  if (position < 0 || position >= multi.items.length) {
+    return false;
+  }
+  multi.items.splice(position, 1);
+  return true;
+}
+
+/** Moves an entry of a multi object, so that it ends up at position `to` of the new order. */
+export function moveMultiObjectItem(multi: MenuMultiObject, from: number, to: number): boolean {
+  const last = multi.items.length - 1;
+  if (from < 0 || from > last || to < 0 || to > last || from === to) {
+    return false;
+  }
+  const [item] = multi.items.splice(from, 1);
+  multi.items.splice(to, 0, item);
   return true;
 }
 
@@ -678,10 +781,37 @@ function itemAddress(meta: DeviceDocument, address: MetaAddress): MetaAddress {
   return address.sub == null && object && !isComplex(object) ? { index: address.index, sub: 0 } : address;
 }
 
+/** Labels as they are stored: only the languages that have a text, in a fixed order. */
+function storedLabels(labels: Record<string, string>): Record<string, string> | undefined {
+  const stored: Record<string, string> = {};
+  for (const language of Object.keys(labels).sort()) {
+    if (labels[language]) {
+      stored[language] = labels[language];
+    }
+  }
+  return Object.keys(stored).length ? stored : undefined;
+}
+
+/** One entry of a menu as stored: a linked entry as its address, a multi object as a record of its own. */
+function storedEntry(entry: MenuEntry, meta: DeviceDocument): string | Record<string, unknown> {
+  return isMultiObject(entry) ? storedMultiObject(entry, meta) : itemRef(meta, entry);
+}
+
+/** A multi object as stored: the marker, its labels, the addresses it shows and the text between them. */
+function storedMultiObject(multi: MenuMultiObject, meta: DeviceDocument): Record<string, unknown> {
+  return {
+    multi: true,
+    labels: storedLabels(multi.labels),
+    items: multi.items.map((item) => itemRef(meta, item)),
+    separator: multi.separator,
+  };
+}
+
 /**
  * The menu structure as properties (name, value) of the user interface file:
- * "CO_menu:<id>" holds a menu as JSON (parentId, label, items as UI addresses, uiTemplate if set), the order of the properties is
- * the order of the submenus; "CO_menuLabel:<id>:<language>" holds a display label.
+ * "CO_menu:<id>" holds a menu as JSON (parentId, label, entries as UI addresses and multi object records in
+ * display order, uiTemplate if set), the order of the properties is the order of the submenus;
+ * "CO_menuLabel:<id>:<language>" holds a display label.
  */
 export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument): [string, string][] {
   if (!tree || isMenuEmpty(tree)) {
@@ -692,7 +822,8 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
     const value = {
       parentId: node.parentId,
       label: node.label,
-      items: node.items.map((item) => itemRef(meta, item)),
+      /* the key keeps its name: a menu always had its entries there, now a record may stand among them */
+      items: node.entries.map((entry) => storedEntry(entry, meta)),
       orientation: node.orientation,
       anchor: node.anchor,
       sticky: node.sticky,
@@ -717,6 +848,44 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
 }
 
 /**
+ * Reads one stored multi object; undefined when the record is not a multi object. Labels that are not
+ * text, addresses that cannot be read and a separator that is too long are corrected, not refused.
+ */
+function readMultiObject(value: unknown, meta: DeviceDocument): MenuMultiObject | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const data = value as { labels?: unknown; items?: unknown; separator?: unknown };
+  const labels: Record<string, string> = {};
+  if (data.labels && typeof data.labels === 'object') {
+    for (const [language, text] of Object.entries(data.labels as Record<string, unknown>)) {
+      if (language && typeof text === 'string' && text) {
+        labels[language] = text;
+      }
+    }
+  }
+  const items = (Array.isArray(data.items) ? data.items : [])
+    .map((item) => (typeof item === 'string' ? parseMetaAddress(item) : null))
+    .filter((item): item is MetaAddress => item != null)
+    .map((item) => itemAddress(meta, item));
+  const separator = typeof data.separator === 'string'
+    ? data.separator.slice(0, MULTI_SEPARATOR_MAX_LENGTH) : DEFAULT_MULTI_SEPARATOR;
+  return { multi: true, labels, items, separator };
+}
+
+/**
+ * Reads one stored entry of a menu: a multi object from its record, a linked entry from its address;
+ * undefined for a record that is neither.
+ */
+function readEntry(value: unknown, meta: DeviceDocument): MenuEntry | undefined {
+  if (typeof value === 'string') {
+    const address = parseMetaAddress(value);
+    return address ? itemAddress(meta, address) : undefined;
+  }
+  return readMultiObject(value, meta);
+}
+
+/**
  * Reads the menu structure from the properties of a user interface file; undefined if there is none.
  * Menus without a known parent (or in a cycle) are put below the main menu; invalid items are left out.
  */
@@ -737,7 +906,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown; uiTemplate?: unknown; link?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; multi?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown; uiTemplate?: unknown; link?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -749,10 +918,18 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
     found = true;
     /* a link opens another menu and holds nothing of its own, so stored entries of one are left out */
     const linkTargetId = typeof data.link === 'string' ? data.link : null;
-    const items = linkTargetId != null ? [] : (Array.isArray(data.items) ? data.items : [])
-      .map((item) => (typeof item === 'string' ? parseMetaAddress(item) : null))
-      .filter((item): item is MetaAddress => item != null)
-      .map((item) => itemAddress(meta, item));
+    const entries: MenuEntry[] = linkTargetId != null ? [] : (Array.isArray(data.items) ? data.items : [])
+      .map((item) => readEntry(item, meta))
+      .filter((entry): entry is MenuEntry => entry != null);
+    /* files written before the multi objects stood in the list of the entries kept them apart */
+    if (linkTargetId == null && Array.isArray(data.multi)) {
+      for (const record of data.multi) {
+        const multi = readMultiObject(record, meta);
+        if (multi) {
+          entries.push(multi);
+        }
+      }
+    }
     const orientation: MenuOrientation = data.orientation === 'horizontal' ? 'horizontal' : DEFAULT_MENU_ORIENTATION;
     const anchor: MenuAnchor = ['left', 'right', 'top', 'bottom'].includes(String(data.anchor))
       ? (data.anchor as MenuAnchor) : DEFAULT_MENU_ANCHOR;
@@ -761,7 +938,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
     const colors = readMenuColors(data.colors);
     const uiTemplate = readUiTemplate(data.uiTemplate);
     if (id === MENU_ROOT_ID) {
-      tree.root.items = items;
+      tree.root.entries = entries;
       tree.root.orientation = orientation;
       tree.root.anchor = anchorFor(orientation, anchor);
       tree.root.sticky = data.sticky === true;
@@ -780,7 +957,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       label: typeof data.label === 'string' ? data.label : '',
       labels: {},
       children: [],
-      items,
+      entries,
       orientation,
       anchor: anchorFor(orientation, anchor),
       sticky: data.sticky === true,

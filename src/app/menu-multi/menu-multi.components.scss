@@ -1,0 +1,72 @@
+
+    /* the window keeps its height, so the list of the entries does not make it grow and shrink while it is
+       filled: the list takes what is left of the window and scrolls */
+    .mmu-window { position: fixed; z-index: 40; width: 38rem; height: 24rem; max-width: calc(100vw - 2rem);
+      max-height: calc(100vh - 2rem); display: flex; flex-direction: column;
+      border: 1px solid var(--line); border-radius: 8px; background: white;
+      box-shadow: 0 12px 32px rgb(28 36 34 / 28%); overflow: hidden; user-select: none; -webkit-user-select: none; }
+    .mmu-titlebar { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; background: #efe9de;
+      border-bottom: 1px solid var(--line); cursor: move; touch-action: none; }
+    .mmu-title { flex: none; font-size: 0.8rem; font-weight: 600; }
+    .mmu-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 0.78rem; color: var(--muted); }
+    .mmu-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px;
+      background: transparent; font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
+    .mmu-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
+    .mmu-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45rem; padding: 0.5rem 0.6rem; }
+    /* the labels and the separator stand in one line: the labels share the free width and the separator keeps
+       its own, so the field of a label never pushes the separator to a line of its own */
+    .mmu-labels { flex: none; display: flex; align-items: center; gap: 0.4rem; flex-wrap: nowrap; }
+    .mmu-lang { flex: 1 1 0; display: flex; flex-direction: row; gap: 0; min-width: 0; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 4px; background: white; }
+    .mmu-lang:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgb(15 110 107 / 18%); }
+    .mmu-lang span { flex: none; width: 2.1rem; display: flex; justify-content: center; align-items: center;
+      font-size: 0.7rem; font-weight: 600; color: var(--muted); background: #f3efe6;
+      border-right: 1px solid var(--line); border-radius: 3px 0 0 3px; }
+    .mmu-lang.fallback span { color: var(--teal); }
+    .mmu-lang input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent;
+      padding: 0.25rem 0.45rem; font-size: 0.86rem; outline: none; }
+    .mmu-lang ::placeholder { color: #a9a294; font-style: italic; }
+    /* the separator keeps label and field next to each other: the label rule of the app stacks them otherwise */
+    .mmu-inline { flex: none; display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem;
+      white-space: nowrap; font-size: 0.8rem; color: var(--ink); }
+    .mmu-inline input.mmu-separator { flex: none; width: 4rem; padding: 0.2rem 0.4rem; font-family: var(--mono); text-align: center; }
+    .mmu-picker { position: relative; flex: none; display: flex; gap: 0.4rem; }
+    .mmu-search { flex: 1; min-width: 0; width: auto; font-size: 0.82rem; padding: 0.25rem 0.45rem; }
+    .mmu-matches { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; max-height: 14rem; overflow: auto;
+      display: flex; flex-direction: column; background: white; border: 1px solid #c8c2b6; border-radius: 4px;
+      box-shadow: 0 6px 18px rgb(28 36 34 / 18%); }
+    .mmu-match { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0.5rem; font-size: 0.8rem;
+      cursor: pointer; border-bottom: 1px solid #ece6db; }
+    .mmu-match.active { background: #e4eef8; }
+    .mmu-match:hover { background: #eef4fa; }
+    .mmu-match.linked { color: #9b9588; cursor: default; }
+    .mmu-address { flex: none; width: 5.6rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .mmu-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mmu-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mmu-none { padding: 0.3rem 0.5rem; font-size: 0.8rem; }
+    .mmu-tag { flex: none; padding: 0 0.35rem; border: 1px solid #cfc7b7; border-radius: 3px; font-size: 0.68rem; color: #8a8478; }
+    .mmu-tag.warn { border-color: #e3c79a; background: #fff6e3; color: #7a4a00; }
+    /* the list of the entries takes the rest of the window and scrolls there, so the window stays as high as it
+       was opened, whether it holds one entry or many */
+    .mmu-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+    th, td { border-bottom: 1px solid #ece6db; padding: 0.2rem 0.4rem; text-align: left; vertical-align: middle; }
+    thead th { position: sticky; top: 0; background: #efe9de; z-index: 1; }
+    th:first-child { width: 7rem; }
+    tbody tr { user-select: none; -webkit-user-select: none; }
+    tbody tr[draggable=true] { cursor: grab; }
+    tbody tr.dragging { opacity: 0.45; }
+    tbody tr.drop-before td { box-shadow: inset 0 2px 0 var(--teal); }
+    tbody tr.drop-after td { box-shadow: inset 0 -2px 0 var(--teal); }
+    tbody tr.dangling td { color: #9b9588; font-style: italic; }
+    .mmu-grip { color: #b5ad9d; margin-right: 0.35rem; }
+    .mmu-tech { margin-left: 0.5rem; color: var(--muted); }
+    /* the two buttons of a row sit in boxes of their own: a wide glyph cannot spill over the neighbor */
+    .mmu-actions { width: 5.4rem; white-space: nowrap; text-align: right; }
+    .mmu-actions button { display: inline-flex; align-items: center; justify-content: center;
+      width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 0.85rem; }
+    .mmu-actions button + button { margin-left: 0.3rem; }
+    .mmu-empty-row td { padding: 0.5rem 0.6rem; }
+    .mmu-hint { margin: 0; font-size: 0.72rem; color: var(--muted); }
+

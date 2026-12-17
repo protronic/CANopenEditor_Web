@@ -11,7 +11,7 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DeviceDocument, OdEntry } from '../model/device';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColorKey, MenuColors, MenuDefaults, MenuNode, anchorFor, findMenu, menuChildToward } from '../xdd/menu';
+import { MenuColorKey, MenuColors, MenuDefaults, MenuMultiObject, MenuNode, anchorFor, findMenu, isMultiObject, menuChildToward } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -30,6 +30,8 @@ export interface PreviewRow {
   kind: 'menu' | 'item';
   node?: MenuNode;
   address?: MetaAddress;
+  /** The multi object of the row; a multi object carries no address of its own. */
+  multi?: MenuMultiObject;
   addressText: string;
   /** Value of the object as a display would show it. */
   value: string;
@@ -39,12 +41,14 @@ export interface PreviewRow {
 }
 
 /**
- * One click in the preview: the menu the click happened in, and the linked object that was clicked.
- * Without an address the click opened a submenu, so only the menu is of interest.
+ * One click in the preview: the menu the click happened in, and the linked object or multi object that was
+ * clicked. Without an address and without a multi object the click opened a submenu, so only the menu is of
+ * interest.
  */
 export interface PreviewReveal {
   menuId: string;
   address?: MetaAddress;
+  multi?: MenuMultiObject;
 }
 
 /**
@@ -376,10 +380,19 @@ export class MenuPreviewPaneComponent {
     return tree ? findMenu(tree, node.linkTargetId) : null;
   }
 
-  /** Reports a clicked object together with the menu it is listed in. */
+  /**
+   * Reports a clicked entry together with the menu it is listed in: a linked object by its address, a multi
+   * object by itself, so the tab can mark the row it clicked.
+   */
   private revealObject(row: PreviewRow): void {
     const menu = this.shown();
-    if (menu && row.address) {
+    if (!menu) {
+      return;
+    }
+    if (row.multi) {
+      this.reveal.emit({ menuId: menu.id, multi: row.multi });
+    }
+    else if (row.address) {
       this.reveal.emit({ menuId: menu.id, address: row.address });
     }
   }
@@ -406,20 +419,47 @@ export class MenuPreviewPaneComponent {
       name: child.label,
       dangling: false,
     }));
-    for (const address of node.items) {
+    for (const entry of node.entries) {
+      if (isMultiObject(entry)) {
+        rows.push(this.multiRow(entry, meta.document, language, fallback));
+        continue;
+      }
+      const address = entry;
       const key = formatMetaAddress(address);
-      const entry = entryAt(meta.document, address);
+      const item = entryAt(meta.document, address);
       rows.push({
         kind: 'item',
         address,
         addressText: key.replace(/:00$/, ''),
-        value: entry ? this.valueOf(meta.document, entry, address) : '',
-        text: entry ? displayText(entry, 'label', language, fallback) : '',
-        name: entry?.name ?? '',
-        dangling: !entry,
+        value: item ? this.valueOf(meta.document, item, address) : '',
+        text: item ? displayText(item, 'label', language, fallback) : '',
+        name: item?.name ?? '',
+        dangling: !item,
       });
     }
     return rows;
+  }
+
+  /**
+   * The row of a multi object, as the display shows it: the label of the row, then the values of the objects
+   * it holds, the separator between two values. The row is no linked object of its own, so it carries no
+   * address a click could reveal.
+   */
+  private multiRow(entry: MenuMultiObject, meta: DeviceDocument, language: string, fallback: string): PreviewRow {
+    const dangling = entry.items.some((address) => !entryAt(meta, address));
+    const values = entry.items.map((address) => {
+      const item = entryAt(meta, address);
+      return item ? this.valueOf(meta, item, address) : '';
+    });
+    return {
+      kind: 'item',
+      multi: entry,
+      addressText: 'multi object',
+      value: values.join(entry.separator),
+      text: entry.labels[language] || entry.labels[fallback] || '',
+      name: '',
+      dangling,
+    };
   }
 
   /**

@@ -68,6 +68,20 @@ CANopenEditor, where it is called meta project).
   display (the display project `H5-LVGL-Display` shows it that way, sticky menus above it included). A link
   that names no menu, or one that is not in the structure any more, opens nothing: the export lists it as a
   point that needs attention.
+- *Add multi object* — the button at the right end of the search row of a menu — adds an entry that shows
+  the values of several objects next to a label of its own. It stands in the object list of the menu like a
+  linked object and is sorted with the others by dragging; the address column names it *multi object*, the
+  name column carries its label and, in brackets, the addresses it shows. A double click or the pencil
+  opens its window: the label per language, the separator the display writes between two values and the
+  objects, chosen from the same list of objects and sorted by dragging as well. A multi object belongs to
+  one menu and is stored with it in the `CO_menu:<id>` property — the `items` of a menu hold the addresses
+  of its linked objects and the records of its multi objects (`\"multi\":true` with labels, addresses and
+  separator) in display order — so an object may stand in the menu itself and in several multi objects at
+  the same time; a link holds none, and deleting a menu deletes them with it. The preview shows the row as
+  the display would: its label, then the values of its objects with the separator between them. *Export C*
+  writes it into `menu_multis[]` (`.labels` per language, `.items` as the addresses it shows, `.separator`)
+  and names it in the `rows` of its menu with `UI_MENU_ROW_MULTI`, so the display shows the row where the
+  editor put it. A row of a multi object only reads: it opens no menu and takes no click.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the
@@ -85,10 +99,13 @@ CANopenEditor, where it is called meta project).
   generated list, which is also what a display without this template shows, and marks the menu with the name.
 - *Export C* in the toolbar of the *Menu Structure* tab writes `ui_menu_data.c` for a display firmware
   instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings, the mark for the
-  PIN) and the texts
-  of the linked entries (labels per language, unit, multiplier, value texts, data type).
-  The tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
-  reads the values from its own object dictionary. The export is self-contained; meta.c is not needed.
+  PIN), the texts of the linked entries (labels per language, unit, multiplier, value texts, data type) and
+  the multi objects with their label per language, their addresses and their separator. The
+  tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
+  reads the values from its own object dictionary. A menu names the rows it shows in display order in
+  `rows_*`, each row either a linked entry (`UI_MENU_ROW_ITEM`) or a multi object (`UI_MENU_ROW_MULTI`),
+  so the two stand in the order the tree shows them.
+  The export is self-contained; meta.c is not needed.
   A menu with a *UI Template* gets the line `.ui_template = "<name>",` after its `.name`
   (`const char * ui_template;` in `ui_menu_node_t`, `NULL` means no template); the line is left out for
   a menu without a name, so such an export is unchanged.
