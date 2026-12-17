@@ -64,8 +64,10 @@ CANopenEditor, where it is called meta project).
   label and marks a link without one, and the preview opens the target on a click — with the sticky menus
   above it, as if it had been entered one level at a time, so a shortcut never shows less than the way
   through the menus. The target is stored as `"link"` in the `CO_menu:<id>` property of the user interface
-  file. The display firmware has no field for it yet, so *Export C* reports every link as a point that
-  needs attention and writes it as a menu without entries.
+  file, and *Export C* writes `.link = true` with `.target` as the position of that menu in the table of the
+  display (the display project `H5-LVGL-Display` shows it that way, sticky menus above it included). A link
+  that names no menu, or one that is not in the structure any more, opens nothing: the export lists it as a
+  point that needs attention.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the

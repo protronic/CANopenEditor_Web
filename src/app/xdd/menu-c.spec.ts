@@ -103,18 +103,25 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.type = UI_MENU_TYPE_BOOLEAN,');
   });
 
-  it('warns that links cannot be exported yet', () => {
+  it('writes a link with the menu it opens', () => {
     const menu = tree();
     const link = addMenuLink(menu, MENU_ROOT_ID)!;
-    link.linkTargetId = menu.root.children[0].id;
+    link.linkTargetId = menu.root.children[0].id; // Menu 1, the second menu of the table
+    const { content, warnings } = writeMenuC(metaDocument(), null, menu);
 
-    const { warnings, content } = writeMenuC(metaDocument(), null, menu);
-    expect(warnings).toContainEqual(expect.stringContaining('1 link(s) cannot be exported yet'));
-    // the target is nowhere in the export: the display would show a menu without entries
-    expect(content).not.toContain('.target');
+    expect(content).toContain('      .link = true,\n      .target = 1,\n');
+    // a menu keeps neither field: it holds its own entries
+    expect(content.match(/\.link = true,/g)).toHaveLength(1);
+    expect(warnings).not.toContainEqual(expect.stringContaining('link'));
 
-    // a structure without links carries no such warning
-    expect(writeMenuC(metaDocument(), null, tree()).warnings).not.toContainEqual(expect.stringContaining('link(s)'));
+    // a link without a menu behind it opens nothing, so the export says what to fix
+    link.linkTargetId = '';
+    const empty = writeMenuC(metaDocument(), null, menu);
+    expect(empty.content).toContain('      .target = UI_MENU_TARGET_NONE,');
+    expect(empty.warnings).toContainEqual(expect.stringContaining('the link opens no menu'));
+    link.linkTargetId = 'gone';
+    expect(writeMenuC(metaDocument(), null, menu).warnings)
+      .toContainEqual(expect.stringContaining('names a menu that is not in the structure'));
   });
 
   it('writes whether a menu asks for the PIN', () => {
