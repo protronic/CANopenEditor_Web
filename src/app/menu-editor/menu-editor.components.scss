@@ -66,7 +66,7 @@
     .mn-grip { color: #b5ad9d; margin-right: 0.35rem; }
     .mn-tech { margin-left: 0.5rem; color: var(--muted); }
     /* the two buttons sit in boxes of their own with a gap in between: a wide glyph cannot spill over
-       the neighbour and take the click that was meant for it. The cell stays a table cell, only its
+       the neighbor and take the click that was meant for it. The cell stays a table cell, only its
        content is laid out */
     .mn-actions { width: 5.4rem; white-space: nowrap; text-align: right; }
     .mn-actions button { display: inline-flex; align-items: center; justify-content: center;

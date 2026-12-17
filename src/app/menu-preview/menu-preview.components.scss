@@ -14,7 +14,7 @@
       font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
     .pv-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
     /* -base is the palette of the preview: every pane sets --pv-row-line and --pv-sticky-line itself, so
-       the colours of one menu cannot reach the panes nested in it. --pv-row-bg and --pv-head-bg are the
+       the colors of one menu cannot reach the panes nested in it. --pv-row-bg and --pv-head-bg are the
        backgrounds of the entries and of the head on their own: the menu background behind them does not
        change them */
     .pv-screen { --pv-bg: #f6f2e9; --pv-row-bg: #f6f2e9; --pv-head-bg: #f6f2e9; --pv-ink: #1c2422;
@@ -37,7 +37,7 @@
     .pv-crumb.pin { cursor: default; }
     .pv-crumb.pin:hover { background: transparent; }
     .pv-sep { flex: none; opacity: 0.7; }
-    /* the lock at the end of the head: it takes the colour of the head like the path, so the frame of a
+    /* the lock at the end of the head: it takes the color of the head like the path, so the frame of a
        key is not drawn around it */
     .pv-lock { flex: none; width: 1.6rem; height: 1.4rem; padding: 0.15rem; border: 0; border-radius: 3px;
       background: transparent; color: inherit; cursor: pointer; }
@@ -48,7 +48,7 @@
     .pv-lock { color: var(--danger); }
     .pv-lock.open { color: #2f7d43; }
     /* the PIN entry takes the place of the menu: the field and the cancel button on the left, the pad on
-       the right. The keys are opaque in the default colour of a linked entry, so the background of the menu
+       the right. The keys are opaque in the default color of a linked entry, so the background of the menu
        behind them stays visible in the gaps — the pad itself has no background of its own.
        The pad fills the height of the display with four rows of keys of equal height, and takes a fixed
        share of the width with three columns of equal width: nothing is cut off, and the window never
@@ -80,7 +80,7 @@
       font: inherit; font-size: 1.05em; cursor: pointer; }
     .pv-pin-key svg { width: 1.1em; height: 1.1em; }
     .pv-pin-key:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
-    /* the backspace key is drawn pressed, the check in the colour of a selected entry, like the mock-up */
+    /* the backspace key is drawn pressed, the check in the color of a selected entry, like the mock-up */
     .pv-pin-key.delete { background: var(--pv-key-pressed, var(--pv-hover)); }
     .pv-pin-key.delete:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
     .pv-pin-key.ok { background: var(--pv-key-ok-bg, var(--teal)); color: var(--pv-key-ok-ink, #fff); }

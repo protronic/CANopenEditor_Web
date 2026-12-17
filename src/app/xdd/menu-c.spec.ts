@@ -174,7 +174,7 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.labels = { NULL, NULL, NULL, NULL },');
   });
 
-  it('writes the colours of a menu and the defaults of the user interface', () => {
+  it('writes the colors of a menu and the defaults of the user interface', () => {
     const document = metaDocument();
     document.menuDefaults = { background: '#efe9de', itemText: '#1c2422', headerBackground: '#efe9de', line: '#cfc7b6' };
     const menu = tree();
@@ -190,12 +190,12 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('      .header_background = 0xEFE9DE,');
     // tells the display that a role that is not set is marked, so black stays black
     expect(content).toContain('.colors_version = UI_MENU_COLORS_VERSION,');
-    // every menu writes its colours: the roles it does not set follow the defaults
+    // every menu writes its colors: the roles it does not set follow the defaults
     expect(content.match(/\.colors = \{/g)).toHaveLength(2);
     expect(content).toContain('        .background = UI_MENU_COLOR_NONE,');
   });
 
-  it('keeps black a colour of its own and marks the roles that are not set', () => {
+  it('keeps black a color of its own and marks the roles that are not set', () => {
     const document = metaDocument();
     const menu = tree();
     menu.root.children[0].colors = { itemText: '#000000', itemBackground: '#000000', line: '#ffffff' };
@@ -205,18 +205,18 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('        .line = 0xFFFFFF,');
     // the roles that are not set must not turn into black
     expect(content).toContain('        .submenu_text = UI_MENU_COLOR_NONE,');
-    // black is written as it is; the menu without colours and the defaults say that they set none
+    // black is written as it is; the menu without colors and the defaults say that they set none
     expect(content.match(/\.item_text = 0x000000,/g) ?? []).toHaveLength(1);
     expect(content.match(/\.item_text = UI_MENU_COLOR_NONE,/g) ?? []).toHaveLength(2);
   });
 
-  it('leaves the colours out where neither a menu nor the defaults set one', () => {
+  it('leaves the colors out where neither a menu nor the defaults set one', () => {
     const { content, warnings } = writeMenuC(metaDocument(), null, tree());
     // nothing is set: every role says so, the display keeps its palette
     expect(content).not.toMatch(/\.\w+ = 0x[0-9A-F]{6},/);
     expect((content.match(/= UI_MENU_COLOR_NONE,/g) ?? []).length).toBe(2 * 13 + 15);
     // the display would keep its own palette: the user has to know why nothing changes there
-    expect(warnings).toContain('No colour is set in this user interface; the display keeps its own palette.');
+    expect(warnings).toContain('No color is set in this user interface; the display keeps its own palette.');
   });
 
   it('exports an empty main menu when nothing is configured', () => {

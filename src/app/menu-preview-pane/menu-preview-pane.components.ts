@@ -187,7 +187,7 @@ export class MenuPreviewPaneComponent {
   /**
    * Colors set for the shown menu; roles that are not set stay empty and follow the preview palette.
    * A copy on every change: the menu objects are mutated in place, and a computed that returned the same
-   * object would not tell its dependents — the lines would keep their old colour until the pane is built
+   * object would not tell its dependents — the lines would keep their old color until the pane is built
    * again.
    */
   readonly colors = computed<MenuColors>(() => {
@@ -236,7 +236,7 @@ export class MenuPreviewPaneComponent {
 
   /**
    * Lines between the entries of this menu, and to a submenu it keeps next to them. Always a value: a
-   * nested pane has to set the colours itself, otherwise it inherits the lines of the pane it hangs in.
+   * nested pane has to set the colors itself, otherwise it inherits the lines of the pane it hangs in.
    */
   readonly rowLine = computed(() => this.color('line') ?? 'var(--pv-row-line-base)');
   readonly stickyLine = computed(() => this.color('stickyLine') ?? 'var(--pv-sticky-line-base)');

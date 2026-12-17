@@ -23,14 +23,14 @@ CANopenEditor, where it is called meta project).
   the names. *Sync with OD* adds new objects later; texts are kept. *Max. label* (32 characters by
   default, also under *Settings*) is the length from which a label is reported as too long.
 - In the list, every object starts with a line; ARRAYs and RECORDs have a darker row and their sub
-  entries a coloured guide. The arrow in front of an object folds its sub entries away (*Collapse all* /
+  entries a colored guide. The arrow in front of an object folds its sub entries away (*Collapse all* /
   *Expand all* for the whole list; a filter text lists its matches anyway). The rightmost column *FW*
   shows whether the entry is exported into the firmware (meta.c / meta.h): a check mark if yes, a dash
   if not; sub entries inherit the mark of their object.
 - The checkbox *Export to firmware (meta.c)* in the entry switches the firmware export on or off; the
   texts are kept either way. With several entries selected (Ctrl / Shift + click) it applies to all of
   them. Visibility in the list is a separate property: right-click an entry (*Show* / *Hide*) to switch
-  it; hidden entries leave the list and the checks, *Hidden (n)* above the list shows them again, greyed.
+  it; hidden entries leave the list and the checks, *Hidden (n)* above the list shows them again, grayed.
   Sub-index 0 (*Highest sub-index supported*) starts hidden.
 - The field *UI address* in the object dictionary lets several entries share texts, e.g. all RPDO
   communication parameters use the texts of 0x1400.

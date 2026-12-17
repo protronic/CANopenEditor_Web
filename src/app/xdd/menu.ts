@@ -408,7 +408,7 @@ export function canMoveMenuBeside(tree: MenuTree, id: string, targetId: string):
 }
 
 /**
- * Moves a menu with its submenus in front of or behind another menu, so it becomes its neighbour within
+ * Moves a menu with its submenus in front of or behind another menu, so it becomes its neighbor within
  * the same parent; all labels are numbered anew by position.
  */
 export function moveMenuBeside(tree: MenuTree, id: string, targetId: string, after: boolean): boolean {

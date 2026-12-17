@@ -95,7 +95,7 @@ describe('menu structure', () => {
     const three = addSubmenu(tree, MENU_ROOT_ID)!; // Menu 3
     const child = addSubmenu(tree, one.id)!;       // Menu 1.1
 
-    // behind a neighbour: only the order changes, the labels follow the position
+    // behind a neighbor: only the order changes, the labels follow the position
     expect(moveMenuBeside(tree, three.id, one.id, true)).toBe(true);
     expect(tree.root.children.map((node) => node.id)).toEqual([one.id, three.id, two.id]);
     expect([one.label, three.label, two.label]).toEqual(['Menu 1', 'Menu 2', 'Menu 3']);
@@ -107,7 +107,7 @@ describe('menu structure', () => {
     expect(child.label).toBe('Menu 3');
     expect(one.children.length).toBe(0);
 
-    // its own submenu is no neighbour, and the main menu has no siblings
+    // its own submenu is no neighbor, and the main menu has no siblings
     const grandchild = addSubmenu(tree, three.id)!; // Menu 2.1
     expect(canMoveMenuBeside(tree, three.id, grandchild.id)).toBe(false);
     expect(moveMenuBeside(tree, three.id, MENU_ROOT_ID, true)).toBe(false);

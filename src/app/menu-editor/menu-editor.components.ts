@@ -160,7 +160,7 @@ export class MenuEditorComponent {
   /** Dragged row of the object table and where it would be dropped. */
   dragItem: number | null = null;
   dropItem: { index: number; after: boolean } | null = null;
-  /** Dragged menu of the tree, the menu it would become a submenu of, and its new neighbour. */
+  /** Dragged menu of the tree, the menu it would become a submenu of, and its new neighbor. */
   dragMenuId: string | null = null;
   dropMenuId: string | null = null;
   /** Row the dragged menu would be put in front of or behind, and on which side. */
@@ -620,7 +620,7 @@ export class MenuEditorComponent {
     const tree = this.tree();
     if (beside?.id === target.id && moveMenuBeside(tree, id, target.id, beside.after)) {
       if (target.parentId != null) {
-        this.collapsed.delete(target.parentId); // the new neighbour has to be visible
+        this.collapsed.delete(target.parentId); // the new neighbor has to be visible
       }
       this.touch();
     } else if (into === target.id && moveMenu(tree, id, target.id)) {

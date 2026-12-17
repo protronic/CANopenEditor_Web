@@ -96,7 +96,7 @@ describe('mappingTargetLabel', () => {
     expect(sameMappingTarget('0x21000008', '0x21010008')).toBe(false);
   });
 
-  it('recognises the RPDO and TPDO mapping ranges', () => {
+  it('recognizes the RPDO and TPDO mapping ranges', () => {
     expect(isMappingObject(0x1600)).toBe(true);
     expect(isMappingObject(0x1bff)).toBe(true);
     expect(isMappingObject(0x1800)).toBe(false);
