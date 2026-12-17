@@ -18,20 +18,24 @@ import { displayText, isValidMultiplier, valueTexts } from '../xdd/meta';
  * text of 0 the display shows 0, not the text of 1.
  *
  * `value` is the number the object holds (the default of the object dictionary entry); null where it is
- * unknown, e.g. without an object dictionary. Then the preview samples the first text, because it cannot
- * tell which text belongs to the value.
+ * unknown, e.g. without an object dictionary. Then the preview samples the first text that is not marked
+ * silent, because it cannot tell which text belongs to the value.
  *
  * The number is scaled by the multiplier and followed by the unit; the value texts are compared with the
- * raw value, as the display compares them.
+ * raw value, as the display compares them. A value marked `blank` shows nothing at all.
  */
 export function previewValue(entry: OdEntry, source: OdEntry, value: number | null, language: string, fallback: string): string {
   const unit = displayText(entry, 'unit', language, fallback);
   const texts = valueTexts(entry);
   // the display compares the value rounded away from zero, so a REAL32 value text of 2 matches 1.5
   const raw = value == null ? null : (value < 0 ? Math.ceil(value - 0.5) : Math.floor(value + 0.5));
-  const text = raw == null ? texts[0] : texts.find((row) => row.value === raw);
-  if (text) {
-    return text.texts[language] || text.texts[fallback] || String(text.value);
+  const row = raw == null ? texts.find((sample) => !sample.blank) : texts.find((used) => used.value === raw);
+  if (row) {
+    // a silent value shows nothing at all: no text, no number, no unit
+    if (row.blank) {
+      return '';
+    }
+    return row.texts[language] || row.texts[fallback] || String(row.value);
   }
 
   if (value != null && /^(INTEGER|UNSIGNED|REAL)/.test(source.dataType)) {

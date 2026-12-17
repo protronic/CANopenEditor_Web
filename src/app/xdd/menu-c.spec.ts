@@ -96,13 +96,26 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.multiplier = 0.1f,');
     expect(content).toContain('.decimals = 1,');
     expect(content).toContain('.labels = { "Temperatur", "Temperature", NULL, NULL },');
-    // the value texts of the output: 0 = Aus/Off, 1 = Ein/On
+    // the value texts of the output: 0 = Aus/Off, 1 = Ein/On, none of them silent
     expect(content).toContain('static const ui_menu_value_t values_1[] = { /* 0x2000:01 */');
-    expect(content).toContain('{ 0, { "Aus", "Off", NULL, NULL } },');
-    expect(content).toContain('{ 1, { "Ein", "On", NULL, NULL } },');
+    expect(content).toContain('{ 0, { "Aus", "Off", NULL, NULL }, false },');
+    expect(content).toContain('{ 1, { "Ein", "On", NULL, NULL }, false },');
     expect(content).toContain('.values = values_1,');
     expect(content).toContain('.value_count = 2,');
     expect(content).toContain('.type = UI_MENU_TYPE_BOOLEAN,');
+  });
+
+  it('marks a value that stays silent in its row of the value table', () => {
+    const document = metaDocument();
+    const menu = tree();
+    const entry = document.objects[0].subObjects[1];
+    // the editor clears the texts of a value that is marked silent
+    entry.texts = { 'label:de': 'Ausgang 1', 'label:en': 'Output 1', 'value.0:de': 'Aus', 'value.0:en': 'Off' };
+    entry.blankValues = [1];
+    const { content } = writeMenuC(document, null, menu);
+
+    expect(content).toContain('{ 0, { "Aus", "Off", NULL, NULL }, false },');
+    expect(content).toContain('{ 1, { NULL, NULL, NULL, NULL }, true },');
   });
 
   it('writes a link with the menu it opens', () => {

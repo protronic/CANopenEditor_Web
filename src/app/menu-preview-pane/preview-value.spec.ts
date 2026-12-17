@@ -59,6 +59,14 @@ describe('value of an entry in the preview', () => {
     expect(previewValue(entry, source, 1.5, 'de', 'de')).toBe('zwei');
   });
 
+  it('shows nothing for a value that is marked silent', () => {
+    const entry = output({ 'value.1:de': 'Ein', 'unit:de': 'V' });
+    entry.blankValues = [0];
+    // neither the text of another value, nor the number, nor the unit
+    expect(previewValue(entry, od('0'), 0, 'de', 'de')).toBe('');
+    expect(previewValue(entry, od('1'), 1, 'de', 'de')).toBe('Ein');
+  });
+
   it('samples the first text while the value of the object is unknown', () => {
     const entry = output({ 'value.1:de': 'Ein' });
     expect(previewValue(entry, od('0'), null, 'de', 'de')).toBe('Ein');

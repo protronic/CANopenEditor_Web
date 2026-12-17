@@ -22,6 +22,7 @@ import {
   TEXT_KINDS,
   TEXT_KIND_LABELS,
   TextKind,
+  ValueTextsRow,
   checkMeta,
   displayText,
   entryAt,
@@ -44,6 +45,7 @@ import {
   setExportOff,
   setHidden,
   setText,
+  setValueBlank,
   setValueTexts,
   syncWithOd,
   textLength,
@@ -76,6 +78,8 @@ interface ListRow {
 interface ValueRow {
   value: string;
   texts: Record<string, string>;
+  /** True: the display shows nothing for this value, so the text fields are locked. */
+  blank: boolean;
 }
 
 /** Display texts (meta texts) of the object dictionary entries, see docs/meta-texts.md in CANopenEditor. */
@@ -634,7 +638,7 @@ export class MetaEditorComponent {
     const unit = displayText(entry, 'unit', language, fallback);
     let value = unit;
     const complex = entry.subObjects.length > 0 && (entry.objectType === 'ARRAY' || entry.objectType === 'RECORD');
-    const first = valueTexts(entry)[0];
+    const first = valueTexts(entry).find((row) => !row.blank);
     if (first) {
       value = first.texts[language] || first.texts[fallback] || String(first.value);
     } else if (!complex && /^(INTEGER|UNSIGNED|REAL)/.test(entry.dataType)) {
@@ -676,13 +680,15 @@ export class MetaEditorComponent {
 
   private loadValueRows(): void {
     const entry = this.entry();
-    this.valueRows = entry ? valueTexts(entry).map((row) => ({ value: String(row.value), texts: { ...row.texts } })) : [];
+    this.valueRows = entry
+      ? valueTexts(entry).map((row) => ({ value: String(row.value), texts: { ...row.texts }, blank: row.blank }))
+      : [];
   }
 
   private writeValueRows(entry: OdEntry): void {
     const rows = this.valueRows
-      .map((row) => ({ value: parseValue(row.value), texts: row.texts }))
-      .filter((row): row is { value: number; texts: Record<string, string> } => row.value != null);
+      .map((row) => ({ value: parseValue(row.value), texts: row.texts, blank: row.blank }))
+      .filter((row): row is { value: number; texts: Record<string, string>; blank: boolean } => row.value != null);
     setValueTexts(entry, rows);
     this.touch();
   }
@@ -708,10 +714,20 @@ export class MetaEditorComponent {
     this.writeValueRows(entry);
   }
 
+  setRowBlank(entry: OdEntry, i: number, blank: boolean): void {
+    const row = this.valueRows[i];
+    row.blank = blank;
+    // a silent value shows neither text nor number, so its texts are dropped with the mark
+    if (blank) {
+      row.texts = {};
+    }
+    this.writeValueRows(entry);
+  }
+
   addRow(entry: OdEntry): void {
     const used = this.valueRows.map((row) => parseValue(row.value)).filter((value): value is number => value != null);
     const next = used.length ? Math.max(...used) + 1 : 0;
-    this.valueRows = [...this.valueRows, { value: String(next), texts: {} }];
+    this.valueRows = [...this.valueRows, { value: String(next), texts: {}, blank: false }];
     this.writeValueRows(entry);
   }
 
@@ -724,7 +740,7 @@ export class MetaEditorComponent {
   private readonly allValueLists = computed(() => {
     this.revision();
     const meta = this.meta();
-    const lists = new Map<string, { rows: { value: number; texts: Record<string, string> }[]; count: number }>();
+    const lists = new Map<string, { rows: ValueTextsRow[]; count: number }>();
     for (const { object, sub } of meta ? metaEntries(meta.document) : []) {
       const rows = valueTexts(sub ?? object);
       if (!rows.length) {
@@ -742,7 +758,7 @@ export class MetaEditorComponent {
   });
 
   /** Value text lists of other entries that can be taken over, e.g. "Aus / Ein (8×)". */
-  valueLists(): { label: string; rows: { value: number; texts: Record<string, string> }[] }[] {
+  valueLists(): { label: string; rows: ValueTextsRow[] }[] {
     const entry = this.entry();
     const own = entry ? valueSignature(valueTexts(entry)) : '';
     const fallback = this.fallback();
@@ -1049,6 +1065,6 @@ function splitList(text: string): string[] {
   return [...new Set(text.split(',').map((part) => part.trim()).filter((part) => part))];
 }
 
-function valueSignature(rows: { value: number; texts: Record<string, string> }[]): string {
-  return JSON.stringify(rows.map((row) => [row.value, Object.keys(row.texts).sort().map((language) => [language, row.texts[language]])]));
+function valueSignature(rows: ValueTextsRow[]): string {
+  return JSON.stringify(rows.map((row) => [row.value, row.blank, Object.keys(row.texts).sort().map((language) => [language, row.texts[language]])]));
 }

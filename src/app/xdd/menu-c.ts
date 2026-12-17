@@ -31,6 +31,11 @@
  * The line is left out for a menu without a name, so such an export also compiles with a ui_menu.h
  * that does not have the field yet.
  *
+ * A value text row (ui_menu_value_t) carries a third field, `blank`: a value marked with it stays silent
+ * on the display, with neither text nor number. The flag is written for every row, so the table says what
+ * it means; a user interface without such marks exports `false` everywhere and the display behaves as
+ * before.
+ *
  * The colors of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and the
  * defaults of the user interface. A menu writes only the roles it sets itself, so a display takes the
  * menu first, then the defaults; the defaults are written in full, a role the user interface does not set
@@ -90,7 +95,7 @@ interface ItemRecord {
   unit: string;
   multiplier: number;
   decimals: number;
-  values: { value: number; texts: string[] }[];
+  values: { value: number; texts: string[]; blank: boolean }[];
 }
 
 /** A multi object as written into its table: the label of its row and the entries it shows. */
@@ -253,6 +258,7 @@ export function writeMenuC(
       values: texts.map((row) => ({
         value: row.value,
         texts: languages.map((language) => row.texts[language] ?? ''),
+        blank: row.blank,
       })),
     };
     if (!record.labels.some((text) => text) && record.name) {
@@ -348,14 +354,14 @@ export function writeMenuC(
 
   const withValues = items.filter((item) => item.values.length);
   if (withValues.length) {
-    out.push('/* value texts: the value of the entry and its text per language */');
+    out.push('/* value texts: the value of the entry, its text per language, and true where it stays silent */');
     items.forEach((item, position) => {
       if (!item.values.length) {
         return;
       }
       out.push(`static const ui_menu_value_t values_${position}[] = { /* ${formatMetaAddress(item.address)} */`);
       for (const row of item.values) {
-        out.push(`    { ${row.value}, ${languageRow(row.texts)} },`);
+        out.push(`    { ${row.value}, ${languageRow(row.texts)}, ${row.blank ? 'true' : 'false'} },`);
       }
       out.push('};');
     });

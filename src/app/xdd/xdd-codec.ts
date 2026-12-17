@@ -33,6 +33,7 @@ import {
   hex4,
   sortDocument,
 } from '../model/device';
+import { parseValue } from './meta';
 
 import {
   colorProperties,
@@ -605,6 +606,12 @@ function applyParameter(
       case 'CO_multiplier':
         entry.multiplier = value;
         break;
+      case 'CO_blankValues':
+        entry.blankValues = value
+          .split(',')
+          .map((part) => parseValue(part.trim()))
+          .filter((blank): blank is number => blank != null);
+        break;
       default:
         if (name.startsWith(TEXT_PROPERTY_PREFIX) && /^[^:]+:[^:]+$/.test(name.slice(TEXT_PROPERTY_PREFIX.length))) {
           entry.texts[name.slice(TEXT_PROPERTY_PREFIX.length)] = value;
@@ -732,6 +739,9 @@ function propertyLines(entry: OdEntry, level: number): string[] {
   }
   if (entry.textExport.length) {
     properties.push(['CO_textExport', entry.textExport.join(',')]);
+  }
+  if (entry.blankValues.length) {
+    properties.push(['CO_blankValues', [...entry.blankValues].sort((a, b) => a - b).join(',')]);
   }
   if (entry.multiplier) {
     properties.push(['CO_multiplier', entry.multiplier]);

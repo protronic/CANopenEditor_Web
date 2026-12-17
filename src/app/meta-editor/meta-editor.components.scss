@@ -100,7 +100,13 @@
     .meta-texts th small { color: var(--muted); font-weight: normal; margin-left: 0.25rem; }
     .meta-texts input { width: 100%; font-size: 0.84rem; padding: 0.24rem 0.4rem; }
     input.short { width: 6rem; flex: none; padding: 0.2rem 0.35rem; font-size: 0.82rem; }
-    .meta-texts td:first-child input.short { width: 5rem; }
+    /* every field fills its cell, so the gaps the cell padding leaves are the same all along the row */
+    .meta-texts td:first-child { width: 5rem; }
+    .meta-texts td:first-child input.short { width: 100%; }
+    /* the blank mark sits centered under its heading, level with the fields around it */
+    .meta-texts th.blank-col { width: 3rem; text-align: center; }
+    .meta-texts td.blank-col { text-align: center; vertical-align: middle; }
+    .meta-texts input.blank-field { width: auto; margin: 0 auto; padding: 0; accent-color: var(--teal); }
     .text-group .row-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
     .text-group .row-actions button, .use-list { font-size: 0.8rem; padding: 0.2rem 0.55rem; }
     .use-list { width: auto; max-width: 18rem; }

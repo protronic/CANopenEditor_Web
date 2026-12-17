@@ -105,6 +105,8 @@ CANopenEditor, where it is called meta project).
   reads the values from its own object dictionary. A menu names the rows it shows in display order in
   `rows_*`, each row either a linked entry (`UI_MENU_ROW_ITEM`) or a multi object (`UI_MENU_ROW_MULTI`),
   so the two stand in the order the tree shows them.
+  A row of the value table (`ui_menu_value_t`) carries the value, its texts per language and `blank`; the
+  flag is written for every row (`false` where the value is not marked), so an export says what it means.
   The export is self-contained; meta.c is not needed.
   A menu with a *UI Template* gets the line `.ui_template = "<name>",` after its `.name`
   (`const char * ui_template;` in `ui_menu_node_t`, `NULL` means no template); the line is left out for
@@ -120,6 +122,11 @@ CANopenEditor, where it is called meta project).
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
   next or previous entry while the cursor stays in the same field, which is quick for translating.
 - Value texts of another entry (e.g. Off / On) can be taken over with *Use the value texts of…*.
+- A row of the value texts can be marked *blank*: the display then shows nothing for that value, neither
+  a text nor the number, and the unit is left out too. The mark wins over the texts, so the text fields of
+  the row are locked while it is set; the flag is stored as `CO_blankValues` in the user interface file.
+  In a multi object such a value takes no place and leaves no separator behind, and the preview of the
+  menu shows the empty value, as the display does.
 - The selection follows between *Object Dictionary* and *Localization*: the tab *Localization* (or
   *Texts...* next to the field) shows the entry at the UI address of the selected object dictionary
   entry, also while the address is only typed and not applied yet. *Used by* jumps back.

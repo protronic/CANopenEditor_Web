@@ -105,6 +105,8 @@ export interface OdEntry {
   stringLengthMin: number;
   /** Display texts (meta texts), key "<kind>:<language>", e.g. "label:de"; see docs/meta-texts.md in CANopenEditor. */
   texts: Record<string, string>;
+  /** Values the display shows nothing for, neither text nor number; stored as CO_blankValues. */
+  blankValues: number[];
   /** Address of the meta entry whose texts apply instead, e.g. "0x1400" or "0x1400:01"; empty: own address. */
   metaRef: string;
   /** Text kinds exported into firmware although not exported by default, e.g. "tooltip". */
@@ -357,6 +359,7 @@ export function createEntry(partial: Partial<OdEntry> & Pick<OdEntry, 'index' | 
     accessSrdo: partial.accessSrdo ?? 'no',
     stringLengthMin: partial.stringLengthMin ?? 0,
     texts: partial.texts ?? {},
+    blankValues: partial.blankValues ?? [],
     metaRef: partial.metaRef ?? '',
     textExport: partial.textExport ?? [],
     multiplier: partial.multiplier ?? '',

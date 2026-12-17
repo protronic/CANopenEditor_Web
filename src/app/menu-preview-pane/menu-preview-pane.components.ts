@@ -446,10 +446,13 @@ export class MenuPreviewPaneComponent {
    */
   private multiRow(entry: MenuMultiObject, meta: DeviceDocument, language: string, fallback: string): PreviewRow {
     const dangling = entry.items.some((address) => !entryAt(meta, address));
-    const values = entry.items.map((address) => {
-      const item = entryAt(meta, address);
-      return item ? this.valueOf(meta, item, address) : '';
-    });
+    // a value that stays silent takes no place in the row, so no separator stands for it
+    const values = entry.items
+      .map((address) => {
+        const item = entryAt(meta, address);
+        return item ? this.valueOf(meta, item, address) : '';
+      })
+      .filter((value) => value !== '');
     return {
       kind: 'item',
       multi: entry,

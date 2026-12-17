@@ -168,6 +168,7 @@
                       <thead>
                         <tr>
                           <th>Value</th>
+                          <th class="blank-col" title="No output for this value: the display shows neither a text nor the number">blank</th>
                           @for (l of languages(); track l) { <th>{{ l }}</th> }
                           <th></th>
                         </tr>
@@ -176,10 +177,13 @@
                         @for (row of valueRows; track $index; let i = $index) {
                           <tr>
                             <td><input class="short" [ngModel]="row.value" (ngModelChange)="setRowValue(entry, i, $event)" [class.long]="!validValue(i)" aria-label="Value" /></td>
+                            <td class="blank-col"><input class="blank-field" type="checkbox" [ngModel]="row.blank" (ngModelChange)="setRowBlank(entry, i, $event)"
+                                       aria-label="No output for this value" /></td>
                             @for (l of languages(); track l) {
                               <td>
                                 <input [ngModel]="row.texts[l] || ''" (ngModelChange)="setRowText(entry, i, l, $event)"
                                        [placeholder]="l !== fallback() ? (row.texts[fallback()] || '') : ''"
+                                       [disabled]="row.blank"
                                        [class.long]="rowTooLong(row, l)" [attr.aria-label]="'Text ' + l" />
                               </td>
                             }

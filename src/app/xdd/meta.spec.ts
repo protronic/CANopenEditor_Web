@@ -17,6 +17,7 @@ import {
   resolveMetaAddress,
   setExportOff,
   setHidden,
+  setValueBlank,
   setValueTexts,
   suggestMetaAddresses,
   syncWithOd,
@@ -505,6 +506,42 @@ describe('value texts', () => {
     expect(parseValue('0x10')).toBe(16);
     expect(parseValue('-5')).toBe(-5);
     expect(parseValue('1.5')).toBeNull();
+  });
+
+  it('keeps a value that stays silent, with and without a text', () => {
+    const entry = createEntry({ index: 0x2200, name: 'Mode' });
+    setValueTexts(entry, [
+      { value: 0, texts: { de: 'Aus' }, blank: true },
+      { value: 3, texts: {}, blank: true },
+      { value: 1, texts: { de: 'Ein' } },
+    ]);
+    // the silent values are marked, the third one has no text at all and is a row of its own
+    expect(entry.blankValues).toEqual([0, 3]);
+    expect(valueTexts(entry)).toEqual([
+      { value: 0, texts: { de: 'Aus' }, blank: true },
+      { value: 1, texts: { de: 'Ein' }, blank: false },
+      { value: 3, texts: {}, blank: true },
+    ]);
+
+    // taking the mark off keeps the row, as long as it has a text
+    setValueBlank(entry, 0, false);
+    expect(entry.blankValues).toEqual([3]);
+    expect(valueTexts(entry)[0]).toEqual({ value: 0, texts: { de: 'Aus' }, blank: false });
+  });
+
+  it('writes the silent values into the file and reads them back', () => {
+    const document = createEmptyDocument();
+    document.textInfo.languages = ['de'];
+    const entry = createEntry({ index: 0x2200, name: 'Mode', objectType: 'VAR', dataType: 'UNSIGNED8' });
+    entry.texts['value.0:de'] = 'Aus';
+    entry.blankValues = [2];
+    document.objects.push(entry);
+
+    const text = writeXdd(document);
+    expect(text).toContain('<q1:property name="CO_blankValues" value="2" />');
+    const read = parseXdd(text);
+    expect(read.objects[0].blankValues).toEqual([2]);
+    expect(valueTexts(read.objects[0]).map((row) => [row.value, row.blank])).toEqual([[0, false], [2, true]]);
   });
 });
 

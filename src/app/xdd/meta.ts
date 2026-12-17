@@ -266,8 +266,19 @@ export function fallbackOf(document: DeviceDocument): string {
   return languages.includes(document.textInfo.fallbackLanguage) ? document.textInfo.fallbackLanguage : (languages[0] ?? '');
 }
 
-/** Value texts of an entry, sorted by value: value -> language -> text. */
-export function valueTexts(entry: OdEntry): { value: number; texts: Record<string, string> }[] {
+/** A row of the value texts of an entry: the value, its texts per language, and whether it stays silent. */
+export interface ValueTextsRow {
+  value: number;
+  texts: Record<string, string>;
+  /** True: the display shows nothing for this value, neither a text nor the number. */
+  blank: boolean;
+}
+
+/**
+ * Value texts of an entry, sorted by value: value -> language -> text. A value marked as silent has a row
+ * as well, with its blank mark and without texts, so the editor and the export keep it.
+ */
+export function valueTexts(entry: OdEntry): ValueTextsRow[] {
   const byValue = new Map<number, Record<string, string>>();
   for (const [key, text] of Object.entries(entry.texts)) {
     const parts = splitTextKey(key);
@@ -282,7 +293,18 @@ export function valueTexts(entry: OdEntry): { value: number; texts: Record<strin
     texts[parts.language] = text;
     byValue.set(value, texts);
   }
-  return [...byValue.entries()].sort((a, b) => a[0] - b[0]).map(([value, texts]) => ({ value, texts }));
+  const values = new Set<number>([...byValue.keys(), ...entry.blankValues]);
+  return [...values].sort((a, b) => a - b).map((value) => ({
+    value,
+    texts: byValue.get(value) ?? {},
+    blank: entry.blankValues.includes(value),
+  }));
+}
+
+/** Marks a value as silent, or takes the mark off again. */
+export function setValueBlank(entry: OdEntry, value: number, blank: boolean): void {
+  const others = entry.blankValues.filter((used) => used !== value);
+  entry.blankValues = blank ? [...others, value].sort((a, b) => a - b) : others;
 }
 
 export function parseValue(text: string): number | null {
@@ -301,8 +323,8 @@ export function parseValue(text: string): number | null {
   return value >= -2147483648 && value <= 2147483647 ? value : null;
 }
 
-/** Replaces all value texts of an entry. */
-export function setValueTexts(entry: OdEntry, rows: { value: number; texts: Record<string, string> }[]): void {
+/** Replaces all value texts of an entry, the silent values included. */
+export function setValueTexts(entry: OdEntry, rows: { value: number; texts: Record<string, string>; blank?: boolean }[]): void {
   for (const key of Object.keys(entry.texts)) {
     if (splitTextKey(key)?.kind.startsWith(VALUE_PREFIX)) {
       delete entry.texts[key];
@@ -315,6 +337,7 @@ export function setValueTexts(entry: OdEntry, rows: { value: number; texts: Reco
       }
     }
   }
+  entry.blankValues = rows.filter((row) => row.blank).map((row) => row.value).sort((a, b) => a - b);
 }
 
 export function isValidMultiplier(text: string): boolean {
