@@ -697,16 +697,22 @@ ipcMain.handle('list-directory', async (event, dirPath, showHidden) => {
       .filter(entry => showHidden || !entry.name.startsWith('.'))
       .map(entry => {
         const fullPath = path.join(dirPath, entry.name);
+        const isSymlink = entry.isSymbolicLink();
+        // a symbolic link is resolved, so a link that points to a directory is listed as the directory it
+        // points to and can be entered like one; a link whose target is gone stays a file with no details
+        let isDirectory = entry.isDirectory();
         let size = null;
         let mtime = null;
         try {
           const stat = fs.statSync(fullPath);
+          isDirectory = stat.isDirectory();
           size = stat.size;
           mtime = stat.mtime.toISOString();
         } catch (e) {}
         return {
           name: entry.name,
-          isDirectory: entry.isDirectory(),
+          isDirectory: isDirectory,
+          isSymlink: isSymlink,
           size: size,
           mtime: mtime
         };

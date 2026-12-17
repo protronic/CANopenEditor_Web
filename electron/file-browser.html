@@ -20,6 +20,8 @@
     .col-size { width: 80px; text-align: right; color: #666; font-size: 12px; }
     .col-type { width: 80px; color: #666; font-size: 12px; }
     .col-time { width: 140px; color: #666; font-size: 12px; }
+    /* a symbolic link keeps its entry and is marked, so a folder that lives elsewhere is told apart */
+    .link-mark { margin-left: 4px; color: #4a90d9; font-size: 11px; }
     .footer { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: #e8e8e8; border-top: 1px solid #ccc; }
     .status { font-size: 12px; color: #666; }
     .actions { display: flex; gap: 8px; }
@@ -290,6 +292,15 @@
         const name = document.createElement('span');
         name.textContent = entry.name;
         name.style.flex = '1';
+        // a symbolic link is marked with an arrow, so a folder that lives elsewhere is told apart from a
+        // real one; it is listed and entered like the directory it points to
+        if (entry.isSymlink) {
+          const mark = document.createElement('span');
+          mark.className = 'link-mark';
+          mark.textContent = '↗';
+          mark.title = 'Symbolic link';
+          name.appendChild(mark);
+        }
         item.appendChild(name);
 
         if (showSize && !entry.isDirectory && entry.size != null) {
@@ -302,7 +313,9 @@
         if (showType) {
           const type = document.createElement('span');
           type.className = 'col-type';
-          type.textContent = entry.isDirectory ? 'Folder' : (entry.name.split('.').pop() || '').toUpperCase();
+          type.textContent = entry.isDirectory
+            ? (entry.isSymlink ? 'Folder (link)' : 'Folder')
+            : (entry.name.split('.').pop() || '').toUpperCase();
           item.appendChild(type);
         }
 

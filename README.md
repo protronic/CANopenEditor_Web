@@ -8,7 +8,10 @@ Importing from and exporting to other formats is possible using the command-line
 
 An Electron app with import and export functionality can be created; see [ELECTRON.md](ELECTRON.md). In development
 (`npm run electron:dev` / `npm run electron:start`), a missing EDSSharp binary is downloaded automatically from the
-CANopenEditor releases, and the file browser opens in the last used directory.
+CANopenEditor releases, and the file browser opens in the last used directory. The file browser lists a
+symbolic link that points to a directory as the folder it points to — marked with an arrow and *Folder
+(link)* in the type column — so it can be entered like the directory itself; a link to a file keeps its
+name and is marked the same way.
 
 ## User interface (display texts)
 
