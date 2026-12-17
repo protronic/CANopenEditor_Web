@@ -43,8 +43,18 @@ CANopenEditor, where it is called meta project).
   structure (main menu, submenus and their entries) is stored in the user interface file as `CO_menu*`
   and exported into meta.c / meta.h by EDSSharp `protronic-v4.2.3.14` or newer.
   Save and Close apply to the selected file.
+- A menu of the tree can be dragged with the mouse: over the narrow upper or lower edge of a row it lands
+  in front of that menu or behind it, and a line shows where; over the rest of the row it becomes that
+  menu's submenu, and the row shows a frame and a tint instead. Sorting on purpose needs a pointer on the
+  edge, everywhere else the menu goes onto the row it was dropped on. What the menus allow decides the
+  rest: the main menu is no drag source, a menu cannot go into itself or into one of its own submenus, and
+  the move has to fit into *Max. depth*. A target that cannot take the menu over the whole row only sorts,
+  and while the pointer rests on the middle of such a row a tooltip below the row tells why — a menu that
+  brings its own submenus needs one level below the target, so it does not fit below a menu that already
+  sits on the deepest level.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
-  it marks the menus the display should ask for its PIN before it shows them. The mark is stored in the
+  it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
+  menu with the closed lock of the preview. The mark is stored in the
   `CO_menu:<id>` property of the user interface file (`"requirePin":true`) and is left out when it is not
   set. The preview keeps such a menu hidden until the PIN was entered: its entry is missing in the parent
   menu, so nothing behind the lock is shown before. The lock in the head of the preview asks for the PIN
@@ -66,6 +76,13 @@ CANopenEditor, where it is called meta project).
   A menu with a *UI Template* gets the line `.ui_template = "<name>",` after its `.name`
   (`const char * ui_template;` in `ui_menu_node_t`, `NULL` means no template); the line is left out for
   a menu without a name, so such an export is unchanged.
+  Colors are exported per role as 0xRRGGBB: a menu writes the roles it sets itself, the defaults of the
+  user interface are always written in full — a role nobody set arrives as the palette of the preview.
+  A display therefore takes the role of the menu first, then the default, and its own palette only for a
+  table that carries no color at all.
+  The dialog after the export keeps apart what needs attention — a link without an entry, an entry
+  without a label, an empty or too large structure — from notes that need no fix, such as more languages
+  than the tables hold.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
   next or previous entry while the cursor stays in the same field, which is quick for translating.

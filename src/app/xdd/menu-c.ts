@@ -26,9 +26,11 @@
  * The line is left out for a menu without a name, so such an export also compiles with a ui_menu.h
  * that does not have the field yet.
  *
- * The colors of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and
- * the defaults of the user interface. A role that is 0 is not set, so the display follows its own
- * palette for it, exactly as the preview does.
+ * The colors of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and the
+ * defaults of the user interface. A menu writes only the roles it sets itself, so a display takes the
+ * menu first, then the defaults; the defaults are written in full, a role the user interface does not set
+ * arrives as the palette of the preview (MENU_PALETTE). The palette of the display (UI_MENU_COLOR_* in
+ * ui_menu.h) is therefore only the fallback for a table that carries no color at all.
  */
 
 import type { DataTypeName, DeviceDocument, OdEntry } from '../model/device';
@@ -37,6 +39,7 @@ import {
   DEFAULT_MENU_FONT_SIZE,
   MENU_COLOR_KEYS,
   MENU_DEFAULT_KEYS,
+  MENU_PALETTE,
   MenuDefaultKey,
   MenuDefaults,
   MenuNode,
@@ -63,8 +66,10 @@ export const MENU_C_FILE_NAME = 'ui_menu_data.c';
 export interface MenuCResult {
   fileName: string;
   content: string;
-  /** What the user should know about the export: entries without texts, links without an entry, limits. */
+  /** What needs attention: links without an entry, entries without a label, an empty or too large structure. */
   warnings: string[];
+  /** What the export did without anything to fix: no color in the file, languages that are left out. */
+  notes: string[];
 }
 
 /** A linked entry as written into the item table. */
@@ -172,11 +177,6 @@ function colorInitialisers(colors: MenuDefaults, keys: readonly MenuDefaultKey[]
   return keys.map((key) => `${indent}.${colorField(key)} = ${colorConstant(colors[key])},`);
 }
 
-/** True if the user interface sets at least one of the given roles. */
-function hasColor(colors: MenuDefaults, keys: readonly MenuDefaultKey[]): boolean {
-  return keys.some((key) => colors[key]);
-}
-
 function multiplierConstant(text: string): number {
   if (!text || !isValidMultiplier(text)) {
     return 1;
@@ -196,6 +196,7 @@ export function writeMenuC(
   tree: MenuTree | undefined,
 ): MenuCResult {
   const warnings: string[] = [];
+  const notes: string[] = [];
   const languages = languagesOf(meta).slice(0, MENU_C_LANGUAGE_SLOTS);
   const fallback = languages.indexOf(fallbackOf(meta));
   const nodes = tree ? menuNodes(tree) : [];
@@ -214,7 +215,7 @@ export function writeMenuC(
     }
     const entry = entryAt(meta, address);
     if (!entry) {
-      warnings.push(`${key}: no entry in the user interface, the menu shows the address only.`);
+      warnings.push(`${key}: no entry in the user interface, the menu shows the address only. Export again after correcting the link.`);
     }
     const odEntry = od ? entryAt(od, address) : null;
     const source = odEntry ?? entry;
@@ -239,7 +240,7 @@ export function writeMenuC(
       })),
     };
     if (!record.labels.some((text) => text) && record.name) {
-      warnings.push(`${key}: no label in any language, the display shows the technical name "${record.name}".`);
+      warnings.push(`${key}: no label in any language, the display shows the technical name "${record.name}". Export again after adding a label.`);
     }
     itemIndex.set(key, items.length);
     items.push(record);
@@ -250,9 +251,11 @@ export function writeMenuC(
   const submenuLists = nodes.map(({ node }) => node.children.map((child) => menuIndex.get(child.id) ?? 0));
   const itemLists = nodes.map(({ node }) => node.items.map((address) => itemOf(address)));
 
-  // the colors of the defaults and of the menus are part of the tables; a user interface without any
-  // color is not an error, the display then keeps its own palette
-  const defaultColors = colorInitialisers(meta.menuDefaults ?? {}, MENU_DEFAULT_KEYS, '      ');
+  // the defaults are always written: the roles the file sets, and the palette of the preview for the rest.
+  // A menu writes only its own roles, so a display takes the menu first, then these defaults, and its own
+  // palette only for a table that has no color at all
+  const defaults: MenuDefaults = { ...MENU_PALETTE, ...(meta.menuDefaults ?? {}) };
+  const defaultColors = colorInitialisers(defaults, MENU_DEFAULT_KEYS, '      ');
 
   if (!nodes.length) {
     warnings.push('The menu structure is empty; only an empty main menu is exported.');
@@ -261,11 +264,7 @@ export function writeMenuC(
     warnings.push('The menu structure is too large for the exported tables (more than 65535 menus or entries).');
   }
   if (languagesOf(meta).length > MENU_C_LANGUAGE_SLOTS) {
-    warnings.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
-  }
-  if (!hasColor(meta.menuDefaults ?? {}, MENU_DEFAULT_KEYS)
-      && !nodes.some(({ node }) => hasColor(node.colors, MENU_COLOR_KEYS))) {
-    warnings.push('No color is set in this user interface; the display keeps its own palette.');
+    notes.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
   }
 
   const out: string[] = [];
@@ -414,7 +413,7 @@ export function writeMenuC(
   out.push('};');
   out.push('');
 
-  return { fileName: MENU_C_FILE_NAME, content: out.join('\n'), warnings };
+  return { fileName: MENU_C_FILE_NAME, content: out.join('\n'), warnings, notes };
 }
 
 /** Anchor of a menu; the value stored in the file is already normalized to the orientation. */

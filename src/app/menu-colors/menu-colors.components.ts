@@ -11,7 +11,7 @@
 import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColors, MenuDefaultKey, MenuDefaults, MenuNode } from '../xdd/menu';
+import { MENU_PALETTE, MenuColors, MenuDefaultKey, MenuDefaults, MenuNode } from '../xdd/menu';
 
 /** One color role, as the window shows it. */
 interface ColorField {
@@ -22,7 +22,7 @@ interface ColorField {
   group: 'menu' | 'entry' | 'submenu' | 'lines' | 'header';
   /** Line within the category: a role of a not selected or of a selected element. */
   row: 'single' | 'normal' | 'selected';
-  /** Color the picker starts from while the role is not set: the palette of the preview window. */
+  /** Color the picker starts from while the role is not set: MENU_PALETTE, the palette of the preview. */
   preset: string;
 }
 
@@ -43,39 +43,39 @@ interface ColorGroup {
 
 /** The color roles of a menu with the labels of the window. */
 const COLOR_FIELDS: ColorField[] = [
-  { key: 'background', label: 'Background', group: 'menu', row: 'single', preset: '#f6f2e9',
+  { key: 'background', label: 'Background', group: 'menu', row: 'single', preset: MENU_PALETTE.background,
     title: 'Background the entries of this menu appear on' },
-  { key: 'itemText', label: 'Text', group: 'entry', row: 'normal', preset: '#1c2422',
+  { key: 'itemText', label: 'Text', group: 'entry', row: 'normal', preset: MENU_PALETTE.itemText,
     title: 'Text of a linked entry that is not selected' },
-  { key: 'itemBackground', label: 'Background', group: 'entry', row: 'normal', preset: '#f6f2e9',
+  { key: 'itemBackground', label: 'Background', group: 'entry', row: 'normal', preset: MENU_PALETTE.itemBackground,
     title: 'Background of a linked entry that is not selected' },
-  { key: 'itemPressed', label: 'Pressed', group: 'entry', row: 'normal', preset: '#e2dfd6',
+  { key: 'itemPressed', label: 'Pressed', group: 'entry', row: 'normal', preset: MENU_PALETTE.itemPressed,
     title: 'Background of a linked entry while it is pressed (not selected)' },
-  { key: 'itemSelectedText', label: 'Text', group: 'entry', row: 'selected', preset: '#ffffff',
+  { key: 'itemSelectedText', label: 'Text', group: 'entry', row: 'selected', preset: MENU_PALETTE.itemSelectedText,
     title: 'Text of the selected linked entry' },
-  { key: 'itemSelectedBackground', label: 'Background', group: 'entry', row: 'selected', preset: '#0f6e6b',
+  { key: 'itemSelectedBackground', label: 'Background', group: 'entry', row: 'selected', preset: MENU_PALETTE.itemSelectedBackground,
     title: 'Background of the selected linked entry' },
-  { key: 'submenuText', label: 'Text', group: 'submenu', row: 'normal', preset: '#1c2422',
+  { key: 'submenuText', label: 'Text', group: 'submenu', row: 'normal', preset: MENU_PALETTE.submenuText,
     title: 'Text of a submenu that is not selected' },
-  { key: 'submenuBackground', label: 'Background', group: 'submenu', row: 'normal', preset: '#f6f2e9',
+  { key: 'submenuBackground', label: 'Background', group: 'submenu', row: 'normal', preset: MENU_PALETTE.submenuBackground,
     title: 'Background of a submenu that is not selected' },
-  { key: 'submenuPressed', label: 'Pressed', group: 'submenu', row: 'normal', preset: '#e2dfd6',
+  { key: 'submenuPressed', label: 'Pressed', group: 'submenu', row: 'normal', preset: MENU_PALETTE.submenuPressed,
     title: 'Background of a submenu while it is pressed (not selected)' },
-  { key: 'submenuSelectedText', label: 'Text', group: 'submenu', row: 'selected', preset: '#ffffff',
+  { key: 'submenuSelectedText', label: 'Text', group: 'submenu', row: 'selected', preset: MENU_PALETTE.submenuSelectedText,
     title: 'Text of the selected submenu' },
-  { key: 'submenuSelectedBackground', label: 'Background', group: 'submenu', row: 'selected', preset: '#0f6e6b',
+  { key: 'submenuSelectedBackground', label: 'Background', group: 'submenu', row: 'selected', preset: MENU_PALETTE.submenuSelectedBackground,
     title: 'Background of the selected submenu' },
-  { key: 'line', label: 'Between entries', group: 'lines', row: 'single', preset: '#e2dfd6',
+  { key: 'line', label: 'Between entries', group: 'lines', row: 'single', preset: MENU_PALETTE.line,
     title: 'Lines between the single entries of this menu' },
-  { key: 'stickyLine', label: 'To the submenu', group: 'lines', row: 'single', preset: '#d1cec6',
+  { key: 'stickyLine', label: 'To the submenu', group: 'lines', row: 'single', preset: MENU_PALETTE.stickyLine,
     title: 'Lines between this menu and its submenu, where a sticky menu keeps the submenu next to its entries' },
 ];
 
 /** The roles of the head of the preview; only the defaults know them, a single menu has no head. */
 const HEADER_FIELDS: ColorField[] = [
-  { key: 'headerText', label: 'Text', group: 'header', row: 'single', preset: '#1c2422',
+  { key: 'headerText', label: 'Text', group: 'header', row: 'single', preset: MENU_PALETTE.headerText,
     title: 'Text of the head: the back arrow and the path' },
-  { key: 'headerBackground', label: 'Background', group: 'header', row: 'single', preset: '#f6f2e9',
+  { key: 'headerBackground', label: 'Background', group: 'header', row: 'single', preset: MENU_PALETTE.headerBackground,
     title: 'Background of the head: the back arrow and the path' },
 ];
 

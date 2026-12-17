@@ -205,18 +205,25 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('        .line = 0xFFFFFF,');
     // the roles that are not set must not turn into black
     expect(content).toContain('        .submenu_text = UI_MENU_COLOR_NONE,');
-    // black is written as it is; the menu without colors and the defaults say that they set none
+    // black is written as it is; only the menu without colors leaves its role open, the defaults carry
+    // the palette and are written in full
     expect(content.match(/\.item_text = 0x000000,/g) ?? []).toHaveLength(1);
-    expect(content.match(/\.item_text = UI_MENU_COLOR_NONE,/g) ?? []).toHaveLength(2);
+    expect(content.match(/\.item_text = UI_MENU_COLOR_NONE,/g) ?? []).toHaveLength(1);
   });
 
-  it('leaves the colors out where neither a menu nor the defaults set one', () => {
-    const { content, warnings } = writeMenuC(metaDocument(), null, tree());
-    // nothing is set: every role says so, the display keeps its palette
-    expect(content).not.toMatch(/\.\w+ = 0x[0-9A-F]{6},/);
-    expect((content.match(/= UI_MENU_COLOR_NONE,/g) ?? []).length).toBe(2 * 13 + 15);
-    // the display would keep its own palette: the user has to know why nothing changes there
-    expect(warnings).toContain('No color is set in this user interface; the display keeps its own palette.');
+  it('writes the palette as the defaults where the user interface sets no color', () => {
+    const { content, warnings, notes } = writeMenuC(metaDocument(), null, tree());
+    // the menus set nothing, so their roles stay open and follow the defaults
+    expect((content.match(/= UI_MENU_COLOR_NONE,/g) ?? []).length).toBe(2 * 13);
+    // the defaults are written in full: the palette of the preview, not an empty role
+    expect(content).toContain('      .background = 0xF6F2E9,');
+    expect(content).toContain('      .item_text = 0x1C2422,');
+    expect(content).toContain('      .submenu_selected_background = 0x0F6E6B,');
+    expect(content).toContain('      .sticky_line = 0xD1CEC6,');
+    expect(content).toContain('      .header_background = 0xF6F2E9,');
+    // nothing is wrong with a file without colors, and nothing is left to note either
+    expect(warnings).toEqual([]);
+    expect(notes).toEqual([]);
   });
 
   it('exports an empty main menu when nothing is configured', () => {

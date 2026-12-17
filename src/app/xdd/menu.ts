@@ -137,6 +137,31 @@ export const MENU_DEFAULT_KEYS = [...MENU_COLOR_KEYS, 'headerText', 'headerBackg
 
 export type MenuDefaultKey = (typeof MENU_DEFAULT_KEYS)[number];
 
+/**
+ * The palette of the preview, one value per role of the defaults: it is what a role falls back to when
+ * neither the menu nor the defaults of the user interface set it. The display keeps the same palette
+ * (UI_MENU_COLOR_* in ui_menu.h of the display project), so it shows what the preview shows; the export
+ * writes these values as its defaults, and the palette of the display stays the fallback for a table that
+ * carries no color at all.
+ */
+export const MENU_PALETTE: Readonly<Record<MenuDefaultKey, string>> = {
+  background: '#f6f2e9',
+  itemText: '#1c2422',
+  itemBackground: '#f6f2e9',
+  itemPressed: '#e2dfd6',
+  itemSelectedText: '#ffffff',
+  itemSelectedBackground: '#0f6e6b',
+  submenuText: '#1c2422',
+  submenuBackground: '#f6f2e9',
+  submenuPressed: '#e2dfd6',
+  submenuSelectedText: '#ffffff',
+  submenuSelectedBackground: '#0f6e6b',
+  line: '#e2dfd6',
+  stickyLine: '#d1cec6',
+  headerText: '#1c2422',
+  headerBackground: '#f6f2e9',
+};
+
 /** A color as it is stored: #RRGGBB, nothing else. */
 const MENU_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
@@ -361,6 +386,59 @@ export function removeMenu(tree: MenuTree, id: string): boolean {
   }
   parent.children = parent.children.filter((child) => child !== node);
   return true;
+}
+
+/** Where a menu dragged onto a row of the tree would land. */
+export type MenuDropZone = 'before' | 'into' | 'after';
+
+/** Height of the band at the top and the bottom of a row that sorts instead of nesting, in pixels. */
+const MENU_DROP_EDGE_PX = 5;
+
+/**
+ * The band of a row the pointer is in, from its distance to the top of the row: only the thin bands at
+ * the upper and lower edge sort, everything else nests. A row of the tree is about one and a half lines
+ * high, so shares of the height would let the sort bands grow into the middle and a menu that is aimed at
+ * the row would land beside it; pixels keep the middle for nesting whatever the row looks like.
+ */
+export function menuDropBand(y: number, height: number): MenuDropZone {
+  // the edge never takes more than a quarter of the row, so a flat row keeps a middle to nest in
+  const edge = Math.min(MENU_DROP_EDGE_PX, height / 4);
+  return y < edge ? 'before' : y > height - edge ? 'after' : 'into';
+}
+
+/**
+ * The zone of a row a dragged menu is over: the band the pointer is in, limited to what the menus allow.
+ * A target that cannot take a submenu only sorts (halves of the row), one that cannot be sorted beside
+ * only takes the menu, and a target that can do neither answers null.
+ */
+export function menuDropZone(y: number, height: number, beside: boolean, into: boolean): MenuDropZone | null {
+  if (beside && into) {
+    return menuDropBand(y, height);
+  }
+  if (into) {
+    return 'into';
+  }
+  return beside ? (y < height / 2 ? 'before' : 'after') : null;
+}
+
+/**
+ * Why a dragged menu cannot become a submenu of the target, or null when it can: a menu cannot go into
+ * itself or into one of its own submenus, and the submenus it brings with it have to fit into the
+ * maximum depth. The caller tells the user, so a drop that only sorts instead of nesting is no mystery.
+ */
+export function menuNestingBlocked(tree: MenuTree, id: string, targetId: string): 'self' | 'depth' | null {
+  const node = findMenu(tree, id);
+  const target = findMenu(tree, targetId);
+  if (!node || !target || node.parentId == null) {
+    return null; // the main menu is no drag source
+  }
+  if (node.parentId === targetId) {
+    return null; // already a submenu of the target, so nothing changes and nothing has to be explained
+  }
+  if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
+    return 'self';
+  }
+  return menuDepth(tree, targetId) + 1 + menuHeight(node) <= tree.maxDepth ? null : 'depth';
 }
 
 /** True if a menu can become a submenu of the target: not the main menu, not into itself, within the maximum depth. */

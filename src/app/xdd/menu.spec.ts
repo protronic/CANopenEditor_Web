@@ -12,6 +12,8 @@ import {
   findMenu,
   isDangling,
   isMenuEmpty,
+  menuDropZone,
+  menuNestingBlocked,
   menuNodes,
   menuProperties,
   moveMenu,
@@ -86,6 +88,55 @@ describe('menu structure', () => {
     const deep = addSubmenu(tree, three.id)!;
     expect(canMoveMenu(tree, three.id, two.id)).toBe(false); // would be three levels deep
     expect(canMoveMenu(tree, deep.id, two.id)).toBe(true);
+  });
+
+  it('decides where a dragged menu lands on a row of the tree', () => {
+    // a row that takes the menu beside it and into it: only the thin edges sort, the rest nests
+    const height = 24;
+    expect(menuDropZone(0, height, true, true)).toBe('before');
+    expect(menuDropZone(1, height, true, true)).toBe('before');
+    expect(menuDropZone(5, height, true, true)).toBe('into');
+    expect(menuDropZone(12, height, true, true)).toBe('into');
+    expect(menuDropZone(19, height, true, true)).toBe('into');
+    expect(menuDropZone(23, height, true, true)).toBe('after');
+    expect(menuDropZone(height, height, true, true)).toBe('after');
+    // a target that cannot take a submenu of itself only sorts
+    expect(menuDropZone(2, height, true, false)).toBe('before');
+    expect(menuDropZone(22, height, true, false)).toBe('after');
+    // a target without a neighbor to sort against takes the menu over the whole row
+    expect(menuDropZone(0, height, false, true)).toBe('into');
+    expect(menuDropZone(height, height, false, true)).toBe('into');
+    // nowhere to go: the browser shows the row as not accepted
+    expect(menuDropZone(12, height, false, false)).toBeNull();
+    // a flat row keeps a middle that nests: the edge never grows beyond a quarter of the row
+    expect(menuDropZone(1, 8, true, true)).toBe('before');
+    expect(menuDropZone(4, 8, true, true)).toBe('into');
+    expect(menuDropZone(7, 8, true, true)).toBe('after');
+  });
+
+  it('names the reason why a menu cannot become a submenu of another one', () => {
+    const tree = createMenuTree(); // max. depth 3
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;    // Menu 1, level 1
+    const leaf = addSubmenu(tree, one.id)!;         // Menu 1.1, level 2
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;    // Menu 2, level 1
+    const child = addSubmenu(tree, two.id)!;        // Menu 2.1, level 2
+    const grandchild = addSubmenu(tree, child.id)!; // Menu 2.1.1, level 3
+
+    // a menu with submenus below a menu of level 1 leaves its submenus on level 2: it fits
+    expect(menuNestingBlocked(tree, one.id, two.id)).toBeNull();
+    // ... below a menu of level 2 they would be on level 4, more than the depth allows
+    expect(menuNestingBlocked(tree, one.id, child.id)).toBe('depth');
+    // a menu without submenus fits into the deepest menu that the depth allows
+    expect(menuNestingBlocked(tree, leaf.id, child.id)).toBeNull();
+    // a menu cannot go below one of its own submenus
+    expect(menuNestingBlocked(tree, two.id, grandchild.id)).toBe('self');
+    // already below the target: nothing changes, so nothing is explained
+    expect(menuNestingBlocked(tree, child.id, two.id)).toBeNull();
+    // the main menu is no drag source, and no reason could be told for it
+    expect(menuNestingBlocked(tree, MENU_ROOT_ID, child.id)).toBeNull();
+    // with one level more the same move fits
+    tree.maxDepth = 4;
+    expect(menuNestingBlocked(tree, one.id, child.id)).toBeNull();
   });
 
   it('puts a menu in front of or behind another one and numbers the labels anew', () => {

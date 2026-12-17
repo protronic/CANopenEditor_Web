@@ -15,15 +15,23 @@
     .mn-tools { display: flex; gap: 0.3rem; padding: 0.4rem; }
     .mn-tools button { font-size: 0.76rem; padding: 0.15rem 0.5rem; }
     .mn-scroll { flex: 1; min-height: 0; overflow: auto; }
+    /* a drop that would nest but cannot: the reason follows the row as a tooltip, below it and out of the
+       way of the pointer that rests on the row */
+    .mn-tip { position: fixed; z-index: 20; max-width: 24rem; padding: 0.25rem 0.45rem; border: 1px solid #e3c79a; border-radius: 4px; background: #fff6e3; color: #7a4a00; font-size: 0.76rem; line-height: 1.35; box-shadow: 0 4px 12px rgb(28 36 34 / 18%); pointer-events: none; }
     .mn-node { display: flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.4rem; border-bottom: 1px solid #ece6db; font-size: 0.82rem; cursor: pointer; user-select: none; -webkit-user-select: none; }
     .mn-node.selected { background: #e4eef8; font-weight: 700; }
-    .mn-node.drop { outline: 2px solid var(--teal); outline-offset: -2px; }
+    /* the dragged menu would become a submenu of this row: a frame around it and a tint behind it, so
+       it is told apart from the line that stands for "in front of" or "behind" */
+    .mn-node.drop { outline: 2px solid var(--teal); outline-offset: -2px; background: rgb(15 110 107 / 12%); }
     /* the dragged menu lands in front of or behind this row: a line where it will be inserted */
     .mn-node.drop-before { box-shadow: inset 0 2px 0 var(--teal); }
     .mn-node.drop-after { box-shadow: inset 0 -2px 0 var(--teal); }
     .mn-twisty { flex: none; width: 1.2rem; padding: 0; background: transparent; color: var(--muted); border: 0; border-radius: 3px; font-size: 0.85rem; line-height: 1.2; }
     button.mn-twisty:hover { color: var(--teal); background: rgb(15 110 107 / 12%); }
     .mn-label { white-space: nowrap; }
+    /* a menu the display only shows after its PIN: the closed lock of the preview, in its small size */
+    .mn-lock { flex: none; width: 0.8rem; height: 0.8rem; color: var(--danger); }
+    .mn-lock svg { display: block; width: 100%; height: 100%; }
     .mn-text { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
     .mn-count { flex: none; padding: 0 0.4rem; border-radius: 999px; background: #d6cdbb; color: var(--ink); font-size: 0.68rem; font-weight: 400; }
     .mn-detail { min-height: 0; display: flex; flex-direction: column; }
@@ -31,6 +39,9 @@
     .mn-head h3 { margin: 0; font-size: 1rem; white-space: nowrap; }
     .mn-view { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.35rem 0.7rem;
       border-bottom: 1px solid var(--line); background: #f7f4ee; }
+    /* the checkboxes and the name of the template take a line of their own: the full width forces the
+       break, and they wrap among themselves when the window gets narrow */
+    .mn-view-line { flex: 0 0 100%; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .mn-labels { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.4rem; min-width: 11rem; }
     .mn-lang { display: flex; flex-direction: row; gap: 0; border: 1px solid var(--line); border-radius: 4px; background: white; min-width: 0; }
     .mn-lang:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgb(15 110 107 / 18%); }

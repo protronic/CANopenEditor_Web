@@ -44,9 +44,9 @@
             <div class="mn-scroll">
               @for (row of treeRows(); track row.node.id) {
                 <div class="mn-node" [class.selected]="row.node === node"
-                     [class.drop]="dropMenuId === row.node.id"
-                     [class.drop-before]="dropMenu?.id === row.node.id && !dropMenu?.after"
-                     [class.drop-after]="dropMenu?.id === row.node.id && dropMenu?.after"
+                     [class.drop]="dropMenu?.id === row.node.id && dropMenu?.zone === 'into'"
+                     [class.drop-before]="dropMenu?.id === row.node.id && dropMenu?.zone === 'before'"
+                     [class.drop-after]="dropMenu?.id === row.node.id && dropMenu?.zone === 'after'"
                      [style.padding-left.rem]="0.3 + row.depth * 1.1" [draggable]="row.node.parentId != null"
                      (click)="select(row.node)" (contextmenu)="openNodeMenu($event, row.node)"
                      (dragstart)="onMenuDragStart($event, row.node)" (dragover)="onMenuDragOver($event, row.node)"
@@ -58,11 +58,23 @@
                     <span class="mn-twisty"></span>
                   }
                   <span class="mn-label">{{ row.node.label }}</span>
+                  @if (row.node.requirePin) {
+                    <!-- the display asks for its PIN before it shows this menu: the closed lock of the preview -->
+                    <span class="mn-lock" title="The display asks for its PIN before it shows this menu" aria-label="Asks for its PIN">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M7 10V6.5a5 5 0 0 1 10 0V10" fill="none" stroke="currentColor" stroke-width="2" />
+                        <rect x="4.5" y="10" width="15" height="10.5" rx="1.5" fill="currentColor" />
+                      </svg>
+                    </span>
+                  }
                   <span class="mn-text">{{ row.text }}</span>
                   <small class="mn-count" title="Linked objects">{{ row.node.items.length }}</small>
                 </div>
               }
             </div>
+            @if (dropNote) {
+              <div class="mn-tip" role="status" [style.left.px]="dropNote.x" [style.top.px]="dropNote.y">{{ dropNote.text }}</div>
+            }
           </div>
 
           <div class="mn-detail">
@@ -112,16 +124,6 @@
                   }
                 </select>
               </label>
-              <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
-                Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
-              </label>
-              <!-- the main menu is always shown, so it cannot be locked behind the PIN -->
-              @if (node.parentId != null) {
-                <label class="mn-inline" title="The display asks for its PIN before it shows this menu">
-                  Require PIN to display
-                  <input type="checkbox" [ngModel]="node.requirePin" (ngModelChange)="setRequirePin(node, $event)" />
-                </label>
-              }
               <label class="mn-inline" title="Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky">HSpace
                 <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.hspace" (ngModelChange)="setHSpace(node, $event)"
                        aria-label="Horizontal spacing in pixels" />
@@ -130,16 +132,29 @@
                 <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.vspace" (ngModelChange)="setVSpace(node, $event)"
                        aria-label="Vertical spacing in pixels" />
               </label>
-              <label class="mn-inline" title="Name of the UI template used by the display firmware to render this menu. If left empty, the generated menu is displayed.">UI Template
-                <input #uiTemplate class="mn-template" type="text" maxlength="31" spellcheck="false" autocomplete="off"
-                       [value]="node.uiTemplate" [class.invalid]="uiTemplateInvalid(uiTemplate.value)"
-                       [attr.aria-invalid]="uiTemplateInvalid(uiTemplate.value)"
-                       (input)="setUiTemplate(node, uiTemplate.value)" (blur)="uiTemplate.value = node.uiTemplate"
-                       aria-label="Name of the UI template" />
-                @if (uiTemplateInvalid(uiTemplate.value)) {
-                  <span class="mn-tag warn" title="Allowed are 1 to 31 characters of A-Z, a-z, 0-9 and _; the name is not taken over">invalid</span>
+              <!-- the two checkboxes and the name of the template keep a line of their own -->
+              <div class="mn-view-line">
+                <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
+                  Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
+                </label>
+                <!-- the main menu is always shown, so it cannot be locked behind the PIN -->
+                @if (node.parentId != null) {
+                  <label class="mn-inline" title="The display asks for its PIN before it shows this menu">
+                    Require PIN to display
+                    <input type="checkbox" [ngModel]="node.requirePin" (ngModelChange)="setRequirePin(node, $event)" />
+                  </label>
                 }
-              </label>
+                <label class="mn-inline" title="Name of the UI template used by the display firmware to render this menu. If left empty, the generated menu is displayed.">UI Template
+                  <input #uiTemplate class="mn-template" type="text" maxlength="31" spellcheck="false" autocomplete="off"
+                         [value]="node.uiTemplate" [class.invalid]="uiTemplateInvalid(uiTemplate.value)"
+                         [attr.aria-invalid]="uiTemplateInvalid(uiTemplate.value)"
+                         (input)="setUiTemplate(node, uiTemplate.value)" (blur)="uiTemplate.value = node.uiTemplate"
+                         aria-label="Name of the UI template" />
+                  @if (uiTemplateInvalid(uiTemplate.value)) {
+                    <span class="mn-tag warn" title="Allowed are 1 to 31 characters of A-Z, a-z, 0-9 and _; the name is not taken over">invalid</span>
+                  }
+                </label>
+              </div>
             </div>
 
             <div class="mn-picker">

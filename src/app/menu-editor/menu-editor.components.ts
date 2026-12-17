@@ -32,9 +32,13 @@ import {
   canAddSubmenu,
   canMoveMenu,
   canMoveMenuBeside,
+  menuDropBand,
+  menuDropZone,
   createMenuTree,
   findMenu,
   isValidUiTemplate,
+  MenuDropZone,
+  menuNestingBlocked,
   menuNodes,
   moveMenu,
   moveMenuBeside,
@@ -160,11 +164,12 @@ export class MenuEditorComponent {
   /** Dragged row of the object table and where it would be dropped. */
   dragItem: number | null = null;
   dropItem: { index: number; after: boolean } | null = null;
-  /** Dragged menu of the tree, the menu it would become a submenu of, and its new neighbor. */
+  /** Dragged menu of the tree. */
   dragMenuId: string | null = null;
-  dropMenuId: string | null = null;
-  /** Row the dragged menu would be put in front of or behind, and on which side. */
-  dropMenu: { id: string; after: boolean } | null = null;
+  /** Row the dragged menu is over, and whether it would go in front of it, behind it or into it. */
+  dropMenu: { id: string; zone: MenuDropZone } | null = null;
+  /** Why the dragged menu cannot go below the row it is over, and where the tooltip for it belongs. */
+  dropNote: { text: string; x: number; y: number } | null = null;
 
   private seenMeta: DeviceDocument | null = null;
   private objectCache: { key: string; rows: ObjectRow[] } = { key: '', rows: [] };
@@ -546,11 +551,19 @@ export class MenuEditorComponent {
       anchor.click();
       URL.revokeObjectURL(url);
     }
+    /* what needs attention and what is only worth knowing are told apart: a file without colors is no
+       fault, the display keeps its own palette, so it must not read like one */
+    const points: string[] = [];
     if (result.warnings.length) {
+      points.push(`${result.warnings.length} point(s) of the menu structure need attention`);
+    }
+    if (result.notes.length) {
+      points.push(`${result.notes.length} note(s) on the export`);
+    }
+    if (points.length) {
       void this.dialogs.warning({
-        text: `"${result.fileName}" was exported. ${result.warnings.length} point(s) of the menu structure need attention:`,
-        items: result.warnings,
-        footer: 'The display shows these entries with the texts it has; export again after changing them.',
+        text: `"${result.fileName}" was exported. ${points.join(', ')}:`,
+        items: [...result.warnings, ...result.notes],
       });
     }
   }
@@ -584,47 +597,64 @@ export class MenuEditorComponent {
   onMenuDragOver(event: DragEvent, target: MenuNode): void {
     const id = this.dragMenuId;
     this.dropMenu = null;
-    this.dropMenuId = null;
+    this.dropNote = null;
     if (id == null) {
       return;
     }
     const tree = this.tree();
-    // three zones like a file tree: the third above puts the menu in front of the row, the third below
-    // behind it, the middle into it as a submenu
-    let after: boolean | null = null;
-    if (canMoveMenuBeside(tree, id, target.id)) {
-      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      const offset = (event.clientY - rect.top) / rect.height;
-      after = offset < 0.3 ? false : offset > 0.7 ? true : null;
-    }
-    if (after != null) {
-      this.dropMenu = { id: target.id, after };
-    } else if (canMoveMenu(tree, id, target.id)) {
-      this.dropMenuId = target.id;
-    } else {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const y = event.clientY - rect.top;
+    const into = canMoveMenu(tree, id, target.id);
+    // the edges of the row sort, the rest of the row puts the menu into the target; see menuDropZone()
+    const refusal = menuDropBand(y, rect.height) === 'into' && !into ? this.dropRefusal(tree, id, target) : null;
+    // the tooltip sits below the row, out of the way of the pointer that is over the middle of the row
+    this.dropNote = refusal == null ? null : { text: refusal, x: rect.left, y: rect.bottom + 4 };
+    const zone = menuDropZone(y, rect.height, canMoveMenuBeside(tree, id, target.id), into);
+    if (zone == null) {
       return; // nowhere to drop here, so the browser shows it as not accepted
     }
+    this.dropMenu = { id: target.id, zone };
     event.preventDefault();
+  }
+
+  /** Says why the dragged menu cannot become a submenu of the row it is over, or null when no reason is known. */
+  private dropRefusal(tree: MenuTree, id: string, target: MenuNode): string | null {
+    const dragged = findMenu(tree, id);
+    if (!dragged) {
+      return null;
+    }
+    switch (menuNestingBlocked(tree, id, target.id)) {
+      case 'self':
+        return `"${dragged.label}" cannot go below one of its own submenus.`;
+      case 'depth':
+        return `Max. depth is ${tree.maxDepth}, so "${dragged.label}" with its submenus does not fit below "${target.label}".`;
+      default:
+        return null;
+    }
   }
 
   onMenuDrop(event: DragEvent, target: MenuNode): void {
     const id = this.dragMenuId;
-    const beside = this.dropMenu;
-    const into = this.dropMenuId;
+    const drop = this.dropMenu;
     this.endDrag();
     if (id == null) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
+    if (drop?.id !== target.id) {
+      return;
+    }
     const tree = this.tree();
-    if (beside?.id === target.id && moveMenuBeside(tree, id, target.id, beside.after)) {
+    if (drop.zone === 'into') {
+      if (moveMenu(tree, id, target.id)) {
+        this.collapsed.delete(target.id); // the new submenu has to be visible
+        this.touch();
+      }
+    } else if (moveMenuBeside(tree, id, target.id, drop.zone === 'after')) {
       if (target.parentId != null) {
         this.collapsed.delete(target.parentId); // the new neighbor has to be visible
       }
-      this.touch();
-    } else if (into === target.id && moveMenu(tree, id, target.id)) {
-      this.collapsed.delete(target.id);
       this.touch();
     }
   }
@@ -670,8 +700,8 @@ export class MenuEditorComponent {
 
   /** Forgets the menu row the pointer is over, e.g. when it leaves the row. */
   clearDrop(): void {
-    this.dropMenuId = null;
     this.dropMenu = null;
+    this.dropNote = null;
   }
 
   private startDrag(event: DragEvent, text: string): void {
