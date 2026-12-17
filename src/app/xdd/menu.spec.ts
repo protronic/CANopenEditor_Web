@@ -6,6 +6,8 @@ import {
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
+  canMoveMenuBeside,
+  colorProperties,
   createMenuTree,
   findMenu,
   isDangling,
@@ -13,7 +15,9 @@ import {
   menuNodes,
   menuProperties,
   moveMenu,
+  moveMenuBeside,
   moveMenuItem,
+  readColorsProperty,
   readMenuProperties,
   removeMenu,
   removeMenuItem,
@@ -84,6 +88,36 @@ describe('menu structure', () => {
     expect(canMoveMenu(tree, deep.id, two.id)).toBe(true);
   });
 
+  it('puts a menu in front of or behind another one and numbers the labels anew', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 1
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 2
+    const three = addSubmenu(tree, MENU_ROOT_ID)!; // Menu 3
+    const child = addSubmenu(tree, one.id)!;       // Menu 1.1
+
+    // behind a neighbour: only the order changes, the labels follow the position
+    expect(moveMenuBeside(tree, three.id, one.id, true)).toBe(true);
+    expect(tree.root.children.map((node) => node.id)).toEqual([one.id, three.id, two.id]);
+    expect([one.label, three.label, two.label]).toEqual(['Menu 1', 'Menu 2', 'Menu 3']);
+
+    // in front of a menu of the same level, out of another parent
+    expect(moveMenuBeside(tree, child.id, two.id, false)).toBe(true);
+    expect(tree.root.children.map((node) => node.id)).toEqual([one.id, three.id, child.id, two.id]);
+    expect(child.parentId).toBe(MENU_ROOT_ID);
+    expect(child.label).toBe('Menu 3');
+    expect(one.children.length).toBe(0);
+
+    // its own submenu is no neighbour, and the main menu has no siblings
+    const grandchild = addSubmenu(tree, three.id)!; // Menu 2.1
+    expect(canMoveMenuBeside(tree, three.id, grandchild.id)).toBe(false);
+    expect(moveMenuBeside(tree, three.id, MENU_ROOT_ID, true)).toBe(false);
+
+    // the result has to fit into the maximum depth
+    tree.maxDepth = 1;
+    expect(canMoveMenuBeside(tree, child.id, three.id)).toBe(true);
+    expect(addSubmenu(tree, child.id)).toBeNull();
+  });
+
   it('links an object in several menus, once per menu, and reorders the links', () => {
     const tree = createMenuTree();
     const one = addSubmenu(tree, MENU_ROOT_ID)!;
@@ -152,5 +186,93 @@ describe('menu structure', () => {
     expect(findMenu(read, '3')!.alignment).toBe('start');
     expect(findMenu(read, '3')!.hspace).toBe(0);
     expect(findMenu(read, '3')!.vspace).toBe(0);
+  });
+
+  it('stores whether a menu asks for the PIN and reads it back', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+
+    // a menu that asks for the PIN is not empty, even if nothing else is set
+    tree.root.requirePin = true;
+    expect(isMenuEmpty(tree)).toBe(false);
+    tree.root.requirePin = false;
+    expect(isMenuEmpty(tree)).toBe(true);
+
+    const locked = addSubmenu(tree, MENU_ROOT_ID)!;
+    const open = addSubmenu(tree, MENU_ROOT_ID)!;
+    locked.requirePin = true;
+    const properties = menuProperties(tree, meta);
+    expect(JSON.parse(properties.find(([name]) => name === `CO_menu:${locked.id}`)![1]).requirePin).toBe(true);
+    // a menu without the mark keeps the short form: no key at all
+    const openJson = JSON.parse(properties.find(([name]) => name === `CO_menu:${open.id}`)![1]);
+    expect('requirePin' in openJson).toBe(false);
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(findMenu(read, locked.id)!.requirePin).toBe(true);
+    expect(findMenu(read, open.id)!.requirePin).toBe(false);
+    expect(read.root.requirePin).toBe(false);
+
+    // only true counts, whatever else is stored
+    const readOther = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"requirePin":"yes"}'],
+    ], meta)!;
+    expect(readOther.root.requirePin).toBe(false);
+
+    // the main menu is never locked, even if a file says so
+    const readRoot = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"requirePin":true}'],
+    ], meta)!;
+    expect(readRoot.root.requirePin).toBe(false);
+  });
+
+  it('stores the colors of a menu and reads them back, invalid ones left out', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+
+    // a menu with colors is not empty, even if nothing else is set
+    tree.root.colors.background = '#20302c';
+    expect(isMenuEmpty(tree)).toBe(false);
+
+    one.colors = { itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' };
+    const properties = menuProperties(tree, meta);
+    const stored = properties.find(([name]) => name === `CO_menu:${one.id}`)![1];
+    expect(JSON.parse(stored).colors).toEqual({ itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' });
+
+    // a menu without colors keeps the short form: no colors key at all
+    const plain = addSubmenu(tree, MENU_ROOT_ID)!;
+    const withPlain = menuProperties(tree, meta);
+    const plainJson = JSON.parse(withPlain.find(([name]) => name === `CO_menu:${plain.id}`)![1]);
+    expect('colors' in plainJson).toBe(false);
+
+    const read = readMenuProperties(withPlain, meta)!;
+    expect(read.root.colors).toEqual({ background: '#20302c' });
+    expect(findMenu(read, one.id)!.colors).toEqual({ itemText: '#ffffff', itemBackground: '#0f6e6b', line: '#33473f' });
+    expect(findMenu(read, plain.id)!.colors).toEqual({});
+
+    // only #RRGGBB survives, and the value is stored in lower case
+    const readInvalid = readMenuProperties([
+      ['CO_menu:0', '{"parentId":null,"label":"Mainmenu","items":[],"colors":{"itemText":"red","line":"#AABBCC","stickyLine":"#12345","unknown":"#ffffff"}}'],
+    ], meta)!;
+    expect(readInvalid.root.colors).toEqual({ line: '#aabbcc' });
+  });
+
+  it('stores the defaults of a user interface and reads them back, invalid ones left out', () => {
+    const document = metaDocument();
+    expect(colorProperties(document)).toEqual([]);
+
+    document.menuDefaults = { background: '#F6F2E9', headerText: '#1c2422', headerBackground: '#efe9de', line: '#aabbcc' };
+    const properties = colorProperties(document);
+    expect(properties.map(([name]) => name)).toEqual(['CO_menuColors']);
+    // stored as set, read back in lower case like the colors of a single menu
+    expect(readColorsProperty(properties)).toEqual({
+      background: '#f6f2e9', headerText: '#1c2422', headerBackground: '#efe9de', line: '#aabbcc',
+    });
+
+    // only #RRGGBB survives; a property without a valid role reads as none at all
+    expect(readColorsProperty([['CO_menuColors', '{"headerText":"red","itemPressed":"#AABBCC"}']])).toEqual({ itemPressed: '#aabbcc' });
+    expect(readColorsProperty([['CO_menuColors', 'not json']])).toBeUndefined();
+    expect(readColorsProperty([['CO_menuColors', '{"headerText":"red"}']])).toBeUndefined();
+    expect(readColorsProperty([])).toBeUndefined();
   });
 });

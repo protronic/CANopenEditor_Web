@@ -1,0 +1,437 @@
+/*
+    CANopen Editor Web
+    Copyright (C) 2026
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+*/
+
+/**
+ * C export of the menu structure for the display firmware: the menus with their layout, the entries
+ * they link, and the display texts of those entries (labels, unit, value texts). The tables match the
+ * types in ui_menu.h of the display project (H5-LVGL-Display), which renders the menu from them and
+ * reads the values of the linked entries from its own object dictionary.
+ *
+ * The export is self-contained: it needs no meta.c, so a display project that has never seen the
+ * texts of the user interface can show the menu 1:1 as in the preview of the Menu Structure tab.
+ *
+ * Whether a menu asks for the PIN (Require PIN to display) is part of the tables too: the display then
+ * keeps the row of that menu hidden until its lock was opened.
+ *
+ * The colours of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and
+ * the defaults of the user interface. A role that is 0 is not set, so the display follows its own
+ * palette for it, exactly as the preview does.
+ */
+
+import type { DataTypeName, DeviceDocument, OdEntry } from '../model/device';
+import {
+  DEFAULT_MENU_DEPTH,
+  DEFAULT_MENU_FONT_SIZE,
+  MENU_COLOR_KEYS,
+  MENU_DEFAULT_KEYS,
+  MenuDefaultKey,
+  MenuDefaults,
+  MenuNode,
+  MenuTree,
+  menuNodes,
+} from './menu';
+import {
+  MetaAddress,
+  entryAt,
+  fallbackOf,
+  formatMetaAddress,
+  getText,
+  isComplex,
+  isValidMultiplier,
+  languagesOf,
+  valueTexts,
+} from './meta';
+
+/** Number of language slots in the exported tables; must match UI_MENU_LANG_MAX in ui_menu.h. */
+export const MENU_C_LANGUAGE_SLOTS = 4;
+/** File name the display project expects; the exported tables are named ui_menu_data. */
+export const MENU_C_FILE_NAME = 'ui_menu_data.c';
+
+export interface MenuCResult {
+  fileName: string;
+  content: string;
+  /** What the user should know about the export: entries without texts, links without an entry, limits. */
+  warnings: string[];
+}
+
+/** A linked entry as written into the item table. */
+interface ItemRecord {
+  address: MetaAddress;
+  /** Object index and sub-index, as the object dictionary of the display knows them. */
+  index: number;
+  sub: number;
+  type: string;
+  name: string;
+  labels: string[];
+  unit: string;
+  multiplier: number;
+  decimals: number;
+  values: { value: number; texts: string[] }[];
+}
+
+function cString(text: string): string {
+  if (!text) {
+    return 'NULL';
+  }
+  const escaped = text
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\t/g, '\\t');
+  return `"${escaped}"`;
+}
+
+/** C constant of the data type, as far as the display needs it to read and format the value. */
+function dataTypeConstant(type: DataTypeName | undefined): string {
+  switch (type) {
+    case 'BOOLEAN':
+      return 'UI_MENU_TYPE_BOOLEAN';
+    case 'INTEGER8':
+    case 'INTEGER16':
+    case 'INTEGER24':
+    case 'INTEGER32':
+    case 'INTEGER40':
+    case 'INTEGER48':
+    case 'INTEGER56':
+    case 'INTEGER64':
+      return 'UI_MENU_TYPE_INTEGER';
+    case 'UNSIGNED8':
+    case 'UNSIGNED16':
+    case 'UNSIGNED24':
+    case 'UNSIGNED32':
+    case 'UNSIGNED40':
+    case 'UNSIGNED48':
+    case 'UNSIGNED56':
+    case 'UNSIGNED64':
+      return 'UI_MENU_TYPE_UNSIGNED';
+    case 'REAL32':
+    case 'REAL64':
+      return 'UI_MENU_TYPE_REAL';
+    case 'VISIBLE_STRING':
+    case 'UNICODE_STRING':
+    case 'OCTET_STRING':
+    case 'DOMAIN':
+      return 'UI_MENU_TYPE_STRING';
+    default:
+      return 'UI_MENU_TYPE_OTHER';
+  }
+}
+
+/**
+ * Number of decimals the displayed value needs, as in the preview: the digits after the decimal point
+ * of the multiplier ("0.1" shows one decimal).
+ */
+function decimalsOf(multiplier: number): number {
+  const text = String(multiplier);
+  if (/e/i.test(text)) {
+    const exponent = Number(/e([+-]?\d+)$/i.exec(text)?.[1] ?? 0);
+    return exponent < 0 ? Math.min(9, -exponent) : 0;
+  }
+  return Math.min(9, (text.split('.')[1] ?? '').length);
+}
+
+/** One number per language slot; missing languages stay NULL. */
+function languageRow(texts: string[]): string {
+  const slots: string[] = [];
+  for (let i = 0; i < MENU_C_LANGUAGE_SLOTS; i++) {
+    slots.push(cString(texts[i] ?? ''));
+  }
+  return `{ ${slots.join(', ')} }`;
+}
+
+/** A colour as the tables of the display hold it: 0xRRGGBB, or UI_MENU_COLOR_NONE for a role not set. */
+function colorConstant(color: string | undefined): string {
+  return color ? `0x${color.replace('#', '').toUpperCase()}` : 'UI_MENU_COLOR_NONE';
+}
+
+/** Name of a colour role in the tables of the display: itemSelectedText becomes item_selected_text. */
+function colorField(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+/**
+ * The designated initialisers of all colour roles of a menu or of the defaults. Every role is written,
+ * also the ones the file does not set: the display marks those with UI_MENU_COLOR_NONE and follows the
+ * next level, and only that way can black (0x000000) be a colour of its own.
+ */
+function colorInitialisers(colors: MenuDefaults, keys: readonly MenuDefaultKey[], indent: string): string[] {
+  return keys.map((key) => `${indent}.${colorField(key)} = ${colorConstant(colors[key])},`);
+}
+
+/** True if the user interface sets at least one of the given roles. */
+function hasColor(colors: MenuDefaults, keys: readonly MenuDefaultKey[]): boolean {
+  return keys.some((key) => colors[key]);
+}
+
+function multiplierConstant(text: string): number {
+  if (!text || !isValidMultiplier(text)) {
+    return 1;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) && value !== 0 ? value : 1;
+}
+
+/**
+ * Writes the menu structure of a user interface as C source for the display.
+ * The first 4 languages of the user interface are exported; the fallback language is marked so the
+ * display can use it where a text is missing.
+ */
+export function writeMenuC(
+  meta: DeviceDocument,
+  od: DeviceDocument | null,
+  tree: MenuTree | undefined,
+): MenuCResult {
+  const warnings: string[] = [];
+  const languages = languagesOf(meta).slice(0, MENU_C_LANGUAGE_SLOTS);
+  const fallback = languages.indexOf(fallbackOf(meta));
+  const nodes = tree ? menuNodes(tree) : [];
+  const menuIndex = new Map<string, number>();
+  nodes.forEach(({ node }, position) => menuIndex.set(node.id, position));
+
+  const items: ItemRecord[] = [];
+  const itemIndex = new Map<string, number>();
+
+  /** Index of an item in the item table; the same address linked in several menus is written once. */
+  const itemOf = (address: MetaAddress): number => {
+    const key = formatMetaAddress(address);
+    const known = itemIndex.get(key);
+    if (known != null) {
+      return known;
+    }
+    const entry = entryAt(meta, address);
+    if (!entry) {
+      warnings.push(`${key}: no entry in the user interface, the menu shows the address only.`);
+    }
+    const odEntry = od ? entryAt(od, address) : null;
+    const source = odEntry ?? entry;
+    // the preview scales with the multiplier of the object dictionary entry, so the display does too,
+    // but a multiplier that is only set in the user interface is used as well
+    const multiplier = multiplierConstant(entry?.multiplier || source?.multiplier || '');
+    const unit = languages.map((language) => entry ? getText(entry, 'unit', language) : '').find((text) => text) ?? '';
+    const texts = entry ? valueTexts(entry) : [];
+    const record: ItemRecord = {
+      address,
+      index: address.index,
+      sub: address.sub ?? 0,
+      type: dataTypeConstant(source?.dataType),
+      name: entry?.name ?? '',
+      labels: languages.map((language) => entry ? getText(entry, 'label', language) : ''),
+      unit,
+      multiplier,
+      decimals: multiplier === 1 ? 0 : decimalsOf(multiplier),
+      values: texts.map((row) => ({
+        value: row.value,
+        texts: languages.map((language) => row.texts[language] ?? ''),
+      })),
+    };
+    if (!record.labels.some((text) => text) && record.name) {
+      warnings.push(`${key}: no label in any language, the display shows the technical name "${record.name}".`);
+    }
+    itemIndex.set(key, items.length);
+    items.push(record);
+    return items.length - 1;
+  };
+
+  // the lists of the menus: submenu indices, then item indices, both in display order
+  const submenuLists = nodes.map(({ node }) => node.children.map((child) => menuIndex.get(child.id) ?? 0));
+  const itemLists = nodes.map(({ node }) => node.items.map((address) => itemOf(address)));
+
+  // the colours of the defaults and of the menus are part of the tables; a user interface without any
+  // colour is not an error, the display then keeps its own palette
+  const defaultColors = colorInitialisers(meta.menuDefaults ?? {}, MENU_DEFAULT_KEYS, '      ');
+
+  if (!nodes.length) {
+    warnings.push('The menu structure is empty; only an empty main menu is exported.');
+  }
+  if (nodes.length > 0xffff || items.length > 0xffff) {
+    warnings.push('The menu structure is too large for the exported tables (more than 65535 menus or entries).');
+  }
+  if (languagesOf(meta).length > MENU_C_LANGUAGE_SLOTS) {
+    warnings.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
+  }
+  if (!hasColor(meta.menuDefaults ?? {}, MENU_DEFAULT_KEYS)
+      && !nodes.some(({ node }) => hasColor(node.colors, MENU_COLOR_KEYS))) {
+    warnings.push('No colour is set in this user interface; the display keeps its own palette.');
+  }
+
+  const out: string[] = [];
+  const name = meta.fileName || 'user interface';
+  out.push('/*******************************************************************************');
+  out.push('    Menu structure of the display');
+  out.push('');
+  out.push(`    Generated by CANopen Editor Web from "${name}".`);
+  out.push('    Types and functions: ui_menu.h / ui_menu.c of the display project.');
+  out.push('    Colours are 0xRRGGBB; a role that is UI_MENU_COLOR_NONE follows the display palette.');
+  out.push('');
+  out.push("    DON'T EDIT THIS FILE MANUALLY - export it again instead.");
+  out.push('*******************************************************************************/');
+  out.push('');
+  out.push('#include "ui_menu.h"');
+  out.push('');
+
+  out.push('/* submenus of each menu, in display order */');
+  nodes.forEach(({ node }, position) => {
+    const list = submenuLists[position];
+    if (list.length) {
+      out.push(`static const uint16_t submenus_${position}[] = { ${list.join(', ')} }; /* ${node.label} */`);
+    }
+  });
+  out.push('');
+
+  out.push('/* linked entries of each menu, in display order */');
+  nodes.forEach(({ node }, position) => {
+    const list = itemLists[position];
+    if (list.length) {
+      out.push(`static const uint16_t items_${position}[] = { ${list.join(', ')} }; /* ${node.label} */`);
+    }
+  });
+  out.push('');
+
+  const withValues = items.filter((item) => item.values.length);
+  if (withValues.length) {
+    out.push('/* value texts: the value of the entry and its text per language */');
+    items.forEach((item, position) => {
+      if (!item.values.length) {
+        return;
+      }
+      out.push(`static const ui_menu_value_t values_${position}[] = { /* ${formatMetaAddress(item.address)} */`);
+      for (const row of item.values) {
+        out.push(`    { ${row.value}, ${languageRow(row.texts)} },`);
+      }
+      out.push('};');
+    });
+    out.push('');
+  }
+
+  out.push('/* entries linked in the menus */');
+  out.push('static const ui_menu_item_t menu_items[] = {');
+  items.forEach((item, position) => {
+    out.push(`    { /* ${formatMetaAddress(item.address)} ${item.name} */`);
+    out.push(`      .index = 0x${item.index.toString(16).toUpperCase().padStart(4, '0')},`);
+    out.push(`      .sub = ${item.sub},`);
+    out.push(`      .type = ${item.type},`);
+    out.push(`      .name = ${cString(item.name)},`);
+    out.push(`      .labels = ${languageRow(item.labels)},`);
+    out.push(`      .unit = ${cString(item.unit)},`);
+    out.push(`      .multiplier = ${item.multiplier === 1 ? '1.0f' : `${item.multiplier}f`},`);
+    out.push(`      .decimals = ${item.decimals},`);
+    if (item.values.length) {
+      out.push(`      .values = values_${position},`);
+      out.push(`      .value_count = ${item.values.length},`);
+    }
+    out.push('    },');
+  });
+  if (!items.length) {
+    out.push('    { 0 } /* no entry is linked in any menu */');
+  }
+  out.push('};');
+  out.push('');
+
+  out.push('/* the menus; index 0 is the main menu, submenus refer to the position in this table */');
+  out.push('static const ui_menu_node_t menus[] = {');
+  nodes.forEach(({ node }, position) => {
+    const submenus = submenuLists[position];
+    const linked = itemLists[position];
+    out.push(`    { /* ${node.label} */`);
+    out.push(`      .name = ${cString(node.label)},`);
+    out.push(`      .labels = ${languageRow(languages.map((language) => node.labels[language] ?? ''))},`);
+    out.push(`      .orientation = ${node.orientation === 'horizontal' ? 'UI_MENU_HORIZONTAL' : 'UI_MENU_VERTICAL'},`);
+    out.push(`      .anchor = ${anchorConstant(node.anchor)},`);
+    out.push(`      .alignment = ${alignmentConstant(node.alignment)},`);
+    out.push(`      .sticky = ${node.sticky ? 'true' : 'false'},`);
+    /* a menu that asks for the PIN has no row in its parent menu until the lock is open */
+    out.push(`      .require_pin = ${node.requirePin ? 'true' : 'false'},`);
+    out.push(`      .hspace = ${node.hspace},`);
+    out.push(`      .vspace = ${node.vspace},`);
+    if (submenus.length) {
+      out.push(`      .submenus = submenus_${position},`);
+      out.push(`      .submenu_count = ${submenus.length},`);
+    }
+    if (linked.length) {
+      out.push(`      .items = items_${position},`);
+      out.push(`      .item_count = ${linked.length},`);
+    }
+    /* every role is written: a role this menu does not set is UI_MENU_COLOR_NONE and follows the
+       defaults, so that black is a colour of its own */
+    out.push('      .colors = {');
+    out.push(...colorInitialisers(node.colors, MENU_COLOR_KEYS, '        '));
+    out.push('      },');
+    out.push('    },');
+  });
+  if (!nodes.length) {
+    // the main menu always exists, even when nothing is configured
+    out.push('    {');
+    out.push('      .name = "Mainmenu",');
+    out.push('      .orientation = UI_MENU_VERTICAL,');
+    out.push('      .anchor = UI_MENU_ANCHOR_LEFT,');
+    out.push('      .alignment = UI_MENU_ALIGN_START,');
+    out.push('      .colors = {');
+    out.push(...colorInitialisers({}, MENU_COLOR_KEYS, '        '));
+    out.push('      },');
+    out.push('    },');
+  }
+  out.push('};');
+  out.push('');
+
+  out.push('/* what the display needs besides the tables */');
+  out.push('const ui_menu_data_t ui_menu_data = {');
+  const languageSlots: string[] = [];
+  for (let i = 0; i < MENU_C_LANGUAGE_SLOTS; i++) {
+    languageSlots.push(cString(languages[i] ?? ''));
+  }
+  out.push(`    .languages = { ${languageSlots.join(', ')} },`);
+  out.push(`    .language_count = ${languages.length},`);
+  out.push(`    .fallback = ${Math.max(0, fallback)},`);
+  out.push(`    .font_px = ${meta.menuFontSize ?? DEFAULT_MENU_FONT_SIZE},`);
+  out.push(`    .max_depth = ${tree?.maxDepth ?? DEFAULT_MENU_DEPTH},`);
+  /* tells the display that a role it does not find is UI_MENU_COLOR_NONE and not a 0 that means black */
+  out.push('    .colors_version = UI_MENU_COLORS_VERSION,');
+  /* also the roles the user interface does not set: UI_MENU_COLOR_NONE keeps the palette of the display */
+  out.push('    .defaults = {');
+  out.push(...defaultColors);
+  out.push('    },');
+  out.push(`    .menus = menus,`);
+  out.push(`    .menu_count = ${Math.max(1, nodes.length)},`);
+  out.push(`    .items = menu_items,`);
+  out.push(`    .item_count = ${items.length},`);
+  out.push('};');
+  out.push('');
+
+  return { fileName: MENU_C_FILE_NAME, content: out.join('\n'), warnings };
+}
+
+/** Anchor of a menu; the value stored in the file is already normalized to the orientation. */
+function anchorConstant(anchor: MenuNode['anchor']): string {
+  switch (anchor) {
+    case 'right':
+      return 'UI_MENU_ANCHOR_RIGHT';
+    case 'top':
+      return 'UI_MENU_ANCHOR_TOP';
+    case 'bottom':
+      return 'UI_MENU_ANCHOR_BOTTOM';
+    default:
+      return 'UI_MENU_ANCHOR_LEFT';
+  }
+}
+
+/** Alignment of the entries along the orientation axis. */
+function alignmentConstant(alignment: MenuNode['alignment']): string {
+  switch (alignment) {
+    case 'end':
+      return 'UI_MENU_ALIGN_END';
+    case 'center':
+      return 'UI_MENU_ALIGN_CENTER';
+    case 'fit':
+      return 'UI_MENU_ALIGN_FIT';
+    default:
+      return 'UI_MENU_ALIGN_START';
+  }
+}

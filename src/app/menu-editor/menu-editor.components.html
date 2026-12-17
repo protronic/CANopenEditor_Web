@@ -1,0 +1,230 @@
+
+    @if (meta(); as meta) {
+      @let node = selectedNode();
+      <div class="mn">
+        <div class="mn-toolbar">
+          <span>Menu structure in <strong>{{ meta.fileName }}</strong></span>
+          <span class="mn-spacer"></span>
+          <label class="mn-inline" title="Number of submenu levels below the main menu; applies to Add submenu and to moving menus">Max. depth
+            <input class="mn-depth" type="number" min="1" max="9" [ngModel]="tree().maxDepth" (ngModelChange)="setMaxDepth($event)" />
+          </label>
+          <label class="mn-inline">Show
+            <select [ngModel]="shownLanguage()" (ngModelChange)="language = $event">
+              @for (l of languages(); track l) { <option [value]="l">{{ l }}</option> }
+            </select>
+          </label>
+          <label class="mn-inline" title="Size of the preview window in pixels">Display size
+            <input class="mn-size" type="number" min="200" max="4000" [ngModel]="previewWidth()" (ngModelChange)="setPreviewWidth($event)"
+                   aria-label="Preview width in pixels" />
+            <span aria-hidden="true">x</span>
+            <input class="mn-size" type="number" min="120" max="4000" [ngModel]="previewHeight()" (ngModelChange)="setPreviewHeight($event)"
+                   aria-label="Preview height in pixels" />
+          </label>
+          <label class="mn-inline" title="Font size of the preview window in pixels">Font size
+            <input class="mn-size" type="number" min="6" max="72" [ngModel]="previewFontSize()" (ngModelChange)="setPreviewFontSize($event)"
+                   aria-label="Font size in pixels" />
+          </label>
+          <button type="button" class="quiet" [class.active]="previewOpen()" (click)="togglePreview()"
+                  [title]="previewOpen() ? 'Close the preview window' : 'Show the menu structure in a separate window and operate it with the mouse'">Preview</button>
+          <button type="button" class="quiet" [class.active]="colorsOpen()" (click)="toggleColors()"
+                  [title]="colorsOpen() ? 'Close the colors window' : 'Set the colors of the selected menu in a separate window'">Colors</button>
+          <button type="button" class="quiet" (click)="exportC()"
+                  title="Export the menu structure with its texts as C source (ui_menu_data.c) for the display firmware; copy the file into User_App/Src of the display project">Export C</button>
+        </div>
+
+        <div class="mn-body">
+          <div class="mn-tree">
+            <div class="mn-tools">
+              <button type="button" class="quiet" (click)="addSubmenu(node)" [disabled]="!canAdd(node)"
+                      [title]="canAdd(node) ? 'Add a submenu to the selected menu' : 'The maximum depth is reached'">Add submenu</button>
+              <button type="button" class="quiet" (click)="rename()" title="Edit the labels of the selected menu">Rename</button>
+              <button type="button" class="quiet" (click)="deleteMenu(node)" [disabled]="node.parentId == null"
+                      title="Delete the selected menu with its submenus; the objects stay in the user interface">Delete</button>
+            </div>
+            <div class="mn-scroll">
+              @for (row of treeRows(); track row.node.id) {
+                <div class="mn-node" [class.selected]="row.node === node"
+                     [class.drop]="dropMenuId === row.node.id"
+                     [class.drop-before]="dropMenu?.id === row.node.id && !dropMenu?.after"
+                     [class.drop-after]="dropMenu?.id === row.node.id && dropMenu?.after"
+                     [style.padding-left.rem]="0.3 + row.depth * 1.1" [draggable]="row.node.parentId != null"
+                     (click)="select(row.node)" (contextmenu)="openNodeMenu($event, row.node)"
+                     (dragstart)="onMenuDragStart($event, row.node)" (dragover)="onMenuDragOver($event, row.node)"
+                     (dragleave)="clearDrop()" (drop)="onMenuDrop($event, row.node)" (dragend)="endDrag()">
+                  @if (row.node.children.length) {
+                    <button type="button" class="mn-twisty" (click)="toggle($event, row.node)" [attr.aria-expanded]="!collapsed.has(row.node.id)"
+                            [title]="collapsed.has(row.node.id) ? 'Show the submenus' : 'Hide the submenus'">{{ collapsed.has(row.node.id) ? '▸' : '▾' }}</button>
+                  } @else {
+                    <span class="mn-twisty"></span>
+                  }
+                  <span class="mn-label">{{ row.node.label }}</span>
+                  <span class="mn-text">{{ row.text }}</span>
+                  <small class="mn-count" title="Linked objects">{{ row.node.items.length }}</small>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="mn-detail">
+            <div class="mn-head">
+              <h3>{{ node.label }}</h3>
+              <div class="mn-labels">
+                @for (l of languages(); track l) {
+                  <label class="mn-lang" [class.fallback]="l === fallback()">
+                    <span [title]="l === fallback() ? 'Fallback language' : ''">{{ l }}</span>
+                    <input [ngModel]="node.labels[l] || ''" (ngModelChange)="setLabel(node, l, $event)"
+                           [placeholder]="l !== fallback() ? (node.labels[fallback()] || '') : 'Label'" [attr.aria-label]="'Label ' + l" />
+                  </label>
+                }
+              </div>
+            </div>
+
+            <div class="mn-view">
+              <label class="mn-inline" title="Orientation of the entries of this menu on the display">Orientation
+                <select [ngModel]="node.orientation" (ngModelChange)="setOrientation(node, $event)">
+                  <option value="horizontal">horizontal</option>
+                  <option value="vertical">vertical</option>
+                </select>
+              </label>
+              <label class="mn-inline" title="Side the entries of this menu are anchored to on the display">Anchor
+                <select [ngModel]="node.anchor" (ngModelChange)="setAnchor(node, $event)">
+                  @if (node.orientation === 'horizontal') {
+                    <option value="top">top</option>
+                    <option value="bottom">bottom</option>
+                  } @else {
+                    <option value="left">left</option>
+                    <option value="right">right</option>
+                  }
+                </select>
+              </label>
+              <label class="mn-inline" title="Alignment of the entries within the list">Alignment
+                <select [ngModel]="node.alignment" (ngModelChange)="setAlignment(node, $event)">
+                  @if (node.orientation === 'horizontal') {
+                    <option value="start">left</option>
+                    <option value="end">right</option>
+                    <option value="center">center</option>
+                    <option value="fit">fit</option>
+                  } @else {
+                    <option value="start">top</option>
+                    <option value="end">bottom</option>
+                    <option value="center">center</option>
+                    <option value="fit">fit</option>
+                  }
+                </select>
+              </label>
+              <label class="mn-inline" title="Keep this menu shown in the preview when one of its submenus is selected">
+                Sticky <input type="checkbox" [ngModel]="node.sticky" (ngModelChange)="setSticky(node, $event)" />
+              </label>
+              <!-- the main menu is always shown, so it cannot be locked behind the PIN -->
+              @if (node.parentId != null) {
+                <label class="mn-inline" title="The display asks for its PIN before it shows this menu">
+                  Require PIN to display
+                  <input type="checkbox" [ngModel]="node.requirePin" (ngModelChange)="setRequirePin(node, $event)" />
+                </label>
+              }
+              <label class="mn-inline" title="Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky">HSpace
+                <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.hspace" (ngModelChange)="setHSpace(node, $event)"
+                       aria-label="Horizontal spacing in pixels" />
+              </label>
+              <label class="mn-inline" title="Vertical spacing in pixels: between the entries when vertical, to the nested content when horizontal and sticky">VSpace
+                <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.vspace" (ngModelChange)="setVSpace(node, $event)"
+                       aria-label="Vertical spacing in pixels" />
+              </label>
+            </div>
+
+            <div class="mn-picker">
+              <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
+                     (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
+              @if (pickerOpen) {
+                <div class="mn-matches">
+                  @for (match of matches(); track match.key; let i = $index) {
+                    @let linked = isLinked(node, match.address);
+                    <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
+                         (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
+                         [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
+                      <span class="mn-address">{{ match.addressText }}</span>
+                      <span class="mn-name">{{ match.name }}</span>
+                      <span class="mn-text">{{ match.text }}</span>
+                      @if (linked) { <small class="mn-tag">in menu</small> }
+                    </div>
+                  } @empty {
+                    <span class="hint mn-none">No object matches.</span>
+                  }
+                  @if (moreMatches()) {
+                    <span class="hint mn-none">More objects match; refine the search.</span>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="mn-scroll">
+              <table>
+                <thead>
+                  <tr><th>Address</th><th>Name</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th><th class="mn-actions"></th></tr>
+                </thead>
+                <tbody>
+                  @for (row of itemRows(); track $index; let i = $index) {
+                    <tr [class.dangling]="row.dangling" [class.drop-before]="dropItem?.index === i && !dropItem?.after"
+                        [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
+                        [class.mn-revealed]="revealedKey() === row.key"
+                        draggable="true" title="Drag to change the order"
+                        (dblclick)="edit(row)" (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
+                        (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
+                      <td><span class="mn-grip">⠿</span>{{ row.addressText }}</td>
+                      <td>
+                        @if (row.dangling) {
+                          <span class="mn-tag warn" title="This address is not in the user interface (any more)">dangling</span>
+                        } @else {
+                          {{ row.text || row.name }}@if (row.text && row.text !== row.name) {<small class="mn-tech">{{ row.name }}</small>}
+                        }
+                      </td>
+                      <td class="export-col">
+                        @if (!row.dangling) {
+                          @if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}
+                        }
+                      </td>
+                      <td class="mn-actions">
+                        <button type="button" class="quiet" (click)="edit(row)" [disabled]="row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
+                        <button type="button" class="quiet" (click)="removeItem(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr class="mn-empty-row"><td colspan="4" class="hint">No objects in this menu. Use “Add object…” above.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      @if (colorsOpen()) {
+        <app-menu-colors [node]="node" [device]="device()" [(x)]="colorsX" [(y)]="colorsY"
+                         (moved)="colorsMoved = true" [style.visibility]="colorsPlaced() ? null : 'hidden'"
+                         (closed)="toggleColors()" />
+      }
+    } @else {
+      <section class="empty">
+        <h2>Menu structure</h2>
+        <p>Menus and submenus of the display link the entries of the user interface. Create or open a user interface
+           in the <strong>Localization</strong> tab first.</p>
+      </section>
+    }
+
+    @if (nodeMenu; as menu) {
+      <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (contextmenu)="$event.preventDefault()">
+        <button type="button" (click)="addSubmenu(menu.node)" [disabled]="!canAdd(menu.node)">Add submenu</button>
+        <button type="button" (click)="rename()">Rename</button>
+        <button type="button" (click)="deleteMenu(menu.node)" [disabled]="menu.node.parentId == null">Delete</button>
+      </div>
+    }
+
+    @if (previewOpen()) {
+      <app-menu-preview [device]="device()" [language]="shownLanguage()"
+                        [(width)]="previewWidth" [(height)]="previewHeight"
+                        [(fontSize)]="previewFontSize" [(follow)]="followPreview"
+                        [(x)]="previewX" [(y)]="previewY" (moved)="previewMoved = true"
+                        [style.visibility]="previewPlaced() ? 'visible' : 'hidden'"
+                        (reveal)="revealInEditor($event)" (closed)="togglePreview()" />
+    }
+  

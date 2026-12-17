@@ -1,0 +1,325 @@
+
+    <div class="od">
+      <div class="od-groups">
+        @for (group of groups; track group.title) {
+          <section class="od-group" [class.collapsed]="isCollapsed(group.id)" (contextmenu)="openObjectMenu($event, null, group.id)">
+            <h3>
+              <button type="button" class="collapse" (click)="toggleGroup(group.id, $event)" [attr.aria-expanded]="!isCollapsed(group.id)">{{ isCollapsed(group.id) ? '▸' : '▾' }}</button>
+              {{ group.title }}
+            </h3>
+            @if (!isCollapsed(group.id)) {
+            <div class="od-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th (click)="openObjectMenu($event, null, group.id)">Index</th>
+                    <th (click)="openObjectMenu($event, null, group.id)">Name</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (object of objectsIn(group.id); track object.index) {
+                    <tr
+                      [class.selected]="object.index === selectedIndex || extraSelection.has(object.index)"
+                      [class.disabled]="object.disabled"
+                      [class.hidden]="object.hidden"
+                      (click)="clickObject($event, group.id, object.index)"
+                      (contextmenu)="openObjectMenu($event, object.index, group.id)">
+                      <td class="mono">0x{{ hex(object.index) }}</td>
+                      <td>{{ object.name }}@if (object.hidden) {<small class="off-tag">hidden</small>}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            }
+          </section>
+        }
+      </div>
+
+      <div class="od-main">
+        <div class="od-scroll od-subs" (contextmenu)="openSubMenu($event, null)">
+          <table>
+            <thead>
+              <tr>
+                <th>Sub</th>
+                <th>
+                  <span class="th-action">
+                    Name
+                    @if (mappingSelected()) {
+                      <button type="button" class="system" (click)="resetAllNames()" [disabled]="!canResetAll" title="Reset the names of all mapping entries to the naming scheme">Reset all</button>
+                    }
+                  </span>
+                </th>
+                <th>Obj Type</th>
+                <th>Data Type</th>
+                <th>SDO</th>
+                <th>PDO</th>
+                <th>SRDO</th>
+                <th>Default Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of subRows(); track row.key) {
+                <tr
+                  [class.selected]="row.selected"
+                  [class.hidden]="row.hidden"
+                  (click)="selectSub(row.subIndex)"
+                  (contextmenu)="openSubMenu($event, row.subIndex)">
+                  <td class="mono">{{ row.subLabel }}</td>
+                  <td>{{ row.name }}@if (row.hidden) {<small class="off-tag">hidden</small>}</td>
+                  <td>{{ row.objectType }}</td>
+                  <td>{{ row.dataType }}</td>
+                  <td>{{ row.sdo }}</td>
+                  <td>{{ row.pdo }}</td>
+                  <td>{{ row.srdo }}</td>
+                  <td class="mono">{{ row.defaultValue }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="od-form">
+          <div class="od-id-row">
+            <label class="od-line compact">
+              <span>Index</span>
+              <input readonly [value]="indexText()" />
+            </label>
+            <label class="od-line compact">
+              <span>Sub Index</span>
+              <input readonly [value]="subText()" />
+            </label>
+          </div>
+          <div class="od-name-row">
+            <label class="od-line">
+              <span>Name</span>
+              <input [ngModel]="draftName" (ngModelChange)="setDraft('name', $event)" [disabled]="!editing()" />
+            </label>
+            @if (mappingSelected()) {
+              <button type="button" class="system standard-size" (click)="resetName()" [disabled]="!canResetName">Reset Name</button>
+            }
+          </div>
+          <label class="od-line">
+            <span>Denotation</span>
+            <input class="peach" [ngModel]="draftDenotation" (ngModelChange)="setDraft('denotation', $event)" [disabled]="!editing()" />
+          </label>
+          <div class="od-name-row meta-row">
+            <label class="od-line" title="Entry of the user interface whose texts apply, e.g. 0x1400 or 0x1400:01. Empty: own address.">
+              <span>UI address</span>
+              <input #metaRefInput [ngModel]="draftMetaRef" (ngModelChange)="setDraft('metaRef', $event)" [disabled]="!editing()"
+                     [placeholder]="metaPlaceholder()" [class.invalid]="!metaRefValid()" list="od-meta-address-options" />
+            </label>
+            @if (metaPreview(); as preview) {
+              <span class="meta-preview">
+                <span class="meta-preview-tag" [class.linked]="preview.state === 'linked'" [class.missing]="preview.state === 'missing'"
+                      [class.flash]="previewFlash" (animationend)="previewFlash = false" [title]="preview.title">
+                  <span aria-hidden="true">&rarr;</span>
+                  @if (preview.address) {
+                    <code>{{ preview.address }}</code>
+                  }
+                  @if (preview.label) {
+                    <span class="meta-preview-label">{{ preview.label }}</span>
+                  }
+                  @if (preview.note) {
+                    <span class="meta-preview-note">{{ preview.note }}</span>
+                  }
+                </span>
+              </span>
+            }
+            <button type="button" class="system standard-size" (click)="openMeta.emit()" [disabled]="!editing()"
+                    title="Edit the texts of this UI address in the tab Localization">Texts...</button>
+          </div>
+          <datalist id="od-meta-address-options">
+            @for (option of metaOptions(); track option.ref) {
+              <option [value]="option.ref">{{ option.text }}</option>
+            }
+          </datalist>
+          @if (shownSuggestions(); as suggestions) {
+            @if (suggestions.length) {
+              <div class="meta-suggestions" role="group" aria-label="Entries of the user interface with a similar name">
+                <span class="meta-suggestions-title">Similar:</span>
+                <div class="meta-suggestions-list">
+                  @for (suggestion of suggestions; track suggestion.ref) {
+                    <button type="button" class="meta-chip" (click)="useSuggestion(suggestion, metaRefInput)" [title]="suggestionTitle(suggestion)">
+                      <code>{{ suggestion.ref }}</code>
+                      <span class="meta-chip-text">{{ suggestion.name }}@if (suggestion.label && suggestion.label !== suggestion.name) {<span class="meta-chip-label">{{ suggestion.label }}</span>}</span>
+                      <span class="meta-chip-match" [attr.data-level]="matchLevel(suggestion)" aria-hidden="true"><i></i><i></i><i></i></span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          }
+          <label class="od-line od-description">
+            <span>Description</span>
+            <textarea [ngModel]="draftDescription" (ngModelChange)="setDraft('description', $event)" [disabled]="!editing()"></textarea>
+          </label>
+
+          <fieldset class="object-settings">
+            <legend>Object settings</legend>
+            <label class="od-check">
+              <span>Enabled</span>
+              <input type="checkbox" [ngModel]="!draftDisabled" (ngModelChange)="setDraft('enabled', $event)" [disabled]="!isParent" />
+            </label>
+            <label class="od-line">
+              <span>Default Value</span>
+              <input [ngModel]="isVar ? draftDefault : ''" (ngModelChange)="setDraft('default', $event)" [disabled]="!isVar" />
+            </label>
+            <label class="od-line">
+              <span>Count Label</span>
+              <select #countSelect [ngModel]="draftCount" (ngModelChange)="setCount($event, countSelect)" [disabled]="!isParent">
+                @for (label of countLabels(); track label) {
+                  <option [value]="label">{{ label }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="od-line">
+              <span>Object Type</span>
+              <select [ngModel]="draftType" disabled>
+                @for (type of objectTypes; track type) {
+                  <option [value]="type">{{ type }}</option>
+                }
+              </select>
+            </label>
+            <label class="od-line">
+              <span>String Len Min</span>
+              <input type="number" min="0" [ngModel]="isVar ? draftStringLen : ''" (ngModelChange)="setDraft('stringLen', $event)" [disabled]="!isVar" />
+            </label>
+            <label class="od-line">
+              <span>Storage Group</span>
+              <select #storageSelect [ngModel]="draftStorage" (ngModelChange)="setStorage($event, storageSelect)" [disabled]="!isParent">
+                @for (group of storageLabels(); track group) {
+                  <option [value]="group">{{ group }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="od-line">
+              <span>Data Type</span>
+              <select [ngModel]="isVar ? draftDataType : ''" (ngModelChange)="setDraft('dataType', $event)" [disabled]="!isVar">
+                @for (type of dataChoices(draftDataType); track type) {
+                  <option [value]="type">{{ type }}</option>
+                }
+              </select>
+            </label>
+            <label class="od-line">
+              <span>High Limit</span>
+              <input [ngModel]="isVar ? draftHigh : ''" (ngModelChange)="setDraft('high', $event)" [disabled]="!isVar" />
+            </label>
+            <span></span>
+
+            <label class="od-line">
+              <span>Access SDO</span>
+              <select [ngModel]="isVar ? sdoShort(draftAccess) : ''" (ngModelChange)="setSdoShort($event)" [disabled]="!isVar">
+                <option value="no">no</option>
+                <option value="ro">ro</option>
+                <option value="wo">wo</option>
+                <option value="rw">rw</option>
+              </select>
+            </label>
+            <label class="od-check export-c">
+              <input type="checkbox" [ngModel]="isVar ? draftExportMax : false" (ngModelChange)="setDraft('exportMax', $event)" [disabled]="!isVar" />
+              <span>Generate #define on C export</span>
+            </label>
+            <div class="save-row">
+              <label class="od-check autosave">
+                <input type="checkbox" [(ngModel)]="autosave" />
+                <span>Auto Apply</span>
+              </label>
+              <button type="button" class="system standard-size" [class.dirty]="dirty" (click)="saveChanges()" [disabled]="!editing()">Apply</button>
+            </div>
+
+            <label class="od-line">
+              <span>Access PDO</span>
+              <select [ngModel]="isVar ? pdoShort(draftPdo) : ''" (ngModelChange)="setPdoShort($event)" [disabled]="!isVar">
+                <option value="no">no</option>
+                <option value="t">t</option>
+                <option value="r">r</option>
+                <option value="tr">tr</option>
+              </select>
+            </label>
+            <label class="od-line">
+              <span>Low Limit</span>
+              <input [ngModel]="isVar ? draftLow : ''" (ngModelChange)="setDraft('low', $event)" [disabled]="!isVar" />
+            </label>
+            <label class="od-line">
+              <span>Access SRDO</span>
+              <select [ngModel]="isVar ? draftSrdo : ''" (ngModelChange)="setDraft('srdo', $event)" [disabled]="!isVar">
+                <option value="no">no</option>
+                <option value="tx">tx</option>
+                <option value="rx">rx</option>
+                <option value="trx">trx</option>
+              </select>
+            </label>
+            <label class="od-check export-c">
+              <input type="checkbox" [ngModel]="isVar ? draftExportMin : false" (ngModelChange)="setDraft('exportMin', $event)" [disabled]="!isVar" />
+              <span>Generate #define on C export</span>
+            </label>
+            <span></span>
+          </fieldset>
+        </div>
+      </div>
+    </div>
+
+    @if (menu; as menu) {
+      <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
+        @if (menu.kind === 'object') {
+          <button type="button" (click)="addObjectDialog()">Add...</button>
+          <button type="button" (click)="cloneDialog()" [disabled]="selectedIndex == null">Clone...</button>
+          <button type="button" (click)="deleteSelected()" [disabled]="selectedIndex == null">Delete...</button>
+          <button type="button" (click)="toggleSelected()" [disabled]="selectedIndex == null">Toggle</button>
+        } @else {
+          <button type="button" (click)="addSub()" [disabled]="!canAddSub">Add</button>
+          <button type="button" (click)="removeSub(true)" [disabled]="!canRemoveSub">Remove (shift up)</button>
+          <button type="button" (click)="removeSub(false)" [disabled]="!canRemoveGap">Remove (leave gap)</button>
+        }
+      </div>
+    }
+
+    @if (showAdd) {
+      <div class="modal-back">
+        <form class="modal" appDraggable (submit)="createObject($event)">
+          <h3>Create new OD Index</h3>
+          <label class="od-line">
+            <span>Index (hex)</span>
+            <input [(ngModel)]="addIndex" name="addIndex" />
+          </label>
+          <label class="od-line">
+            <span>Name</span>
+            <input [(ngModel)]="addName" name="addName" />
+          </label>
+          <fieldset>
+            <legend>Object Type</legend>
+            <label class="check"><input type="radio" name="addType" value="VAR" [(ngModel)]="addType" /> VAR</label>
+            <label class="check"><input type="radio" name="addType" value="ARRAY" [(ngModel)]="addType" /> ARRAY</label>
+            <label class="check"><input type="radio" name="addType" value="RECORD" [(ngModel)]="addType" /> RECORD</label>
+          </fieldset>
+          <div class="modal-actions">
+            <button type="submit">Create</button>
+            <span class="modal-spacer"></span>
+            <button type="button" class="quiet" (click)="showAdd = false">Cancel</button>
+          </div>
+        </form>
+      </div>
+    }
+
+    @if (cloneSources.length) {
+      <app-clone-objects [objects]="cloneSources" (closed)="cloneSources = []" />
+    }
+
+    @if (pending) {
+      <div class="modal-back">
+        <div class="modal" appDraggable>
+          <h3>Unapplied Changes</h3>
+          <p>You have unapplied changes for index {{ pendingLabel }}.<br>Do you want to apply them and switch to a different object?</p>
+          <div class="modal-actions">
+            <button type="button" (click)="resolvePending('no')">Apply</button>
+            <button type="button" (click)="resolvePending('yes')">Discard</button>
+            <span class="modal-spacer"></span>
+            <button type="button" class="quiet" (click)="resolvePending('cancel')">Cancel</button>
+          </div>
+        </div>
+      </div>
+    }
+  

@@ -223,6 +223,11 @@ app-object-dictionary {
 
 .pane[hidden] { display: none; }
 
+/* The Menu Structure tab keeps floating windows (preview, colors). A hidden pane stays laid out but
+   invisible, so those windows can show themselves again while another tab is on: they sit fixed and set
+   visibility: visible, which wins over the hidden pane. Everything else of the tab stays unpainted. */
+.pane-float[hidden] { display: flex; position: absolute; inset: 0; visibility: hidden; }
+
 .main-head { align-items: end; }
 
 .schema { font-size: 0.8rem; }

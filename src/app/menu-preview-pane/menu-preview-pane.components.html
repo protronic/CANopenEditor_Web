@@ -1,0 +1,57 @@
+
+    @if (shown(); as node) {
+      <div class="pane" [class.sticky]="sticky()"
+           [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''"
+           [style.background-color]="colors().background || null"
+           [style.--pv-row-line]="rowLine()"
+           [style.--pv-sticky-line]="stickyLine()">
+        @if (sticky()) {
+          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'" [class]="'align-' + alignment()"
+               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
+            @for (row of rows(); track $index; let i = $index) {
+              @let isSelected = row.kind === 'menu' && activeId() === row.node?.id;
+              <button type="button" class="pv-row" [class.pv-selected]="isSelected"
+                      [class.pv-item]="row.kind === 'item'" [class.pv-dangling]="row.dangling" (click)="clickBarRow(i)"
+                      [style.color]="rowText(row, isSelected)" [style.background-color]="rowBackground(row, isSelected)"
+                      [style.--pv-row-pressed]="rowPressed(row, isSelected)">
+                @if (row.kind === 'menu') {
+                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
+                } @else {
+                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
+                }
+              </button>
+            } @empty {
+              <div class="pv-empty">Empty menu</div>
+            }
+          </div>
+          @if (activeChild(); as child) {
+            <div class="pv-content" [style]="contentMarginStyle()">
+              <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()" [pinReleased]="pinReleased()"
+                                     (selectedItem)="selectedItem.emit($event)" (reveal)="reveal.emit($event)" />
+            </div>
+          } @else {
+            <div class="pv-content"><div class="pv-empty">No submenu</div></div>
+          }
+        } @else {
+          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()" [class]="'align-' + alignment()"
+               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
+            @for (row of rows(); track $index; let i = $index) {
+              @let isSelected = selected() === i;
+              <button type="button" class="pv-row" [class.pv-selected]="isSelected" [class.pv-item]="row.kind === 'item'"
+                      [class.pv-dangling]="row.dangling" (click)="clickRow(i)"
+                      [style.color]="rowText(row, isSelected)" [style.background-color]="rowBackground(row, isSelected)"
+                      [style.--pv-row-pressed]="rowPressed(row, isSelected)">
+                @if (row.kind === 'menu') {
+                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
+                } @else {
+                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
+                }
+              </button>
+            } @empty {
+              <div class="pv-empty">Empty menu</div>
+            }
+          </div>
+        }
+      </div>
+    }
+  

@@ -53,6 +53,8 @@ function readAlignment(value: unknown): MenuAlignment {
 const MENU_PROPERTY_PREFIX = 'CO_menu:';
 const MENU_LABEL_PROPERTY_PREFIX = 'CO_menuLabel:';
 const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
+/** Characteristic of the user interface file holding the colors every menu falls back to. */
+const MENU_COLORS_PROPERTY = 'CO_menuColors';
 /** Characteristic of the user interface file holding the font size of the menu preview. */
 export const MENU_FONT_SIZE_PROPERTY = 'CO_menuFontSize';
 /** Default font size of the menu preview in pixels. */
@@ -61,6 +63,111 @@ export const DEFAULT_MENU_FONT_SIZE = 16;
 export const DEFAULT_MENU_HSPACE = 0;
 /** Default vertical spacing in pixels: between entries (vertical layout) or to nested entries (horizontal layout, sticky). */
 export const DEFAULT_MENU_VSPACE = 0;
+
+/**
+ * Colors of a menu on the display, one entry per role the preview draws. Every role is optional: a role
+ * that is not set follows the palette of the preview window, so a menu without colors looks as before.
+ */
+export interface MenuColors {
+  /** Background the entries of this menu appear on. */
+  background?: string;
+  /** Text of a linked entry that is not selected. */
+  itemText?: string;
+  /** Background of a linked entry that is not selected. */
+  itemBackground?: string;
+  /** Background of a not selected linked entry while the user presses it. */
+  itemPressed?: string;
+  /** Text of the selected linked entry. */
+  itemSelectedText?: string;
+  /** Background of the selected linked entry. */
+  itemSelectedBackground?: string;
+  /** Text of a submenu that is not selected. */
+  submenuText?: string;
+  /** Background of a submenu that is not selected. */
+  submenuBackground?: string;
+  /** Background of a not selected submenu while the user presses it. */
+  submenuPressed?: string;
+  /** Text of the selected submenu. */
+  submenuSelectedText?: string;
+  /** Background of the selected submenu. */
+  submenuSelectedBackground?: string;
+  /** Lines between the single entries of this menu. */
+  line?: string;
+  /** Lines between the menus, where a sticky menu keeps its submenu next to its entries. */
+  stickyLine?: string;
+}
+
+/** The color roles of a menu, in the order the settings show them. */
+export const MENU_COLOR_KEYS = [
+  'background',
+  'itemText', 'itemBackground', 'itemPressed', 'itemSelectedText', 'itemSelectedBackground',
+  'submenuText', 'submenuBackground', 'submenuPressed', 'submenuSelectedText', 'submenuSelectedBackground',
+  'line', 'stickyLine',
+] as const;
+
+export type MenuColorKey = (typeof MENU_COLOR_KEYS)[number];
+
+/**
+ * Colors every menu falls back to when it does not set the role itself, and the colors of the head of the
+ * preview. They belong to the user interface, not to a single menu.
+ */
+export interface MenuDefaults extends MenuColors {
+  /** Text of the head of the preview: the back arrow and the path. */
+  headerText?: string;
+  /** Background of the head of the preview. */
+  headerBackground?: string;
+}
+
+/** The roles of the defaults, in the order the settings show them. */
+export const MENU_DEFAULT_KEYS = [...MENU_COLOR_KEYS, 'headerText', 'headerBackground'] as const;
+
+export type MenuDefaultKey = (typeof MENU_DEFAULT_KEYS)[number];
+
+/** A color as it is stored: #RRGGBB, nothing else. */
+const MENU_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+
+/** Reads the valid colors of a stored value; roles that are absent or invalid are left out. */
+function readColors<T extends object>(value: unknown, keys: readonly string[]): T {
+  const colors: Record<string, string> = {};
+  if (!value || typeof value !== 'object') {
+    return colors as T;
+  }
+  for (const key of keys) {
+    const stored = (value as Record<string, unknown>)[key];
+    if (typeof stored === 'string' && MENU_COLOR_PATTERN.test(stored)) {
+      colors[key] = stored.toLowerCase();
+    }
+  }
+  return colors as T;
+}
+
+/** Reads the colors of a menu from a stored value; missing or invalid roles are left out. */
+export function readMenuColors(value: unknown): MenuColors {
+  return readColors<MenuColors>(value, MENU_COLOR_KEYS);
+}
+
+/** Reads the defaults of a user interface from a stored value; missing or invalid roles are left out. */
+export function readMenuDefaults(value: unknown): MenuDefaults {
+  return readColors<MenuDefaults>(value, MENU_DEFAULT_KEYS);
+}
+
+/** The colors as stored; undefined when no role is set. */
+function storedColors(colors: MenuColors | MenuDefaults, keys: readonly string[]): Record<string, string> | undefined {
+  const source = colors as Record<string, string | undefined>;
+  const stored: Record<string, string> = {};
+  for (const key of keys) {
+    const value = source[key];
+    if (value) {
+      stored[key] = value;
+    }
+  }
+  return Object.keys(stored).length ? stored : undefined;
+}
+
+/** The colors of a menu as stored; undefined when no role is set. */
+function storedMenuColors(colors: MenuColors): Record<string, string> | undefined {
+  return storedColors(colors, MENU_COLOR_KEYS);
+}
 
 /** The font size as a property of the user interface file; empty when the default is used. */
 export function fontSizeProperties(document: DeviceDocument): [string, string][] {
@@ -72,6 +179,28 @@ export function readFontSizeProperty(properties: [string, string][]): number | u
   const value = properties.find(([name]) => name === MENU_FONT_SIZE_PROPERTY)?.[1];
   const size = Number(value);
   return Number.isInteger(size) && size >= 6 && size <= 72 ? size : undefined;
+}
+
+/** The colors of the defaults as a property of the user interface file; empty when none is set. */
+export function colorProperties(document: DeviceDocument): [string, string][] {
+  const stored = storedColors(document.menuDefaults ?? {}, MENU_DEFAULT_KEYS);
+  return stored ? [[MENU_COLORS_PROPERTY, JSON.stringify(stored)]] : [];
+}
+
+/** The stored colors of the defaults; undefined when absent, unreadable or without a valid role. */
+export function readColorsProperty(properties: [string, string][]): MenuDefaults | undefined {
+  const value = properties.find(([name]) => name === MENU_COLORS_PROPERTY)?.[1];
+  if (!value) {
+    return undefined;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  const defaults = readMenuDefaults(data);
+  return Object.keys(defaults).length ? defaults : undefined;
 }
 
 export interface MenuNode {
@@ -91,12 +220,16 @@ export interface MenuNode {
   anchor: MenuAnchor;
   /** True: the preview keeps showing this menu when one of its submenus is selected. */
   sticky: boolean;
+  /** True: the display asks for its PIN before it shows this menu. */
+  requirePin: boolean;
   /** Alignment of the entries within the list: start/end (top/left or bottom/right), center or fit. */
   alignment: MenuAlignment;
   /** Horizontal spacing in pixels: between the entries when horizontal, to the nested content when vertical and sticky. */
   hspace: number;
   /** Vertical spacing in pixels: between the entries when vertical, to the nested content when horizontal and sticky. */
   vspace: number;
+  /** Colors of this menu on the display; roles that are not set follow the palette of the preview. */
+  colors: MenuColors;
 }
 
 export interface MenuTree {
@@ -110,8 +243,8 @@ export function createMenuTree(): MenuTree {
   return {
     root: {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
-      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false,
-      alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE,
+      orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, requirePin: false,
+      alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE, colors: {},
     },
     maxDepth: DEFAULT_MENU_DEPTH,
   };
@@ -122,8 +255,10 @@ export function isMenuEmpty(tree: MenuTree): boolean {
   const root = tree.root;
   return root.children.length === 0 && root.items.length === 0 && Object.keys(root.labels).length === 0
     && root.orientation === DEFAULT_MENU_ORIENTATION && root.anchor === DEFAULT_MENU_ANCHOR && !root.sticky
+    && !root.requirePin
     && root.alignment === DEFAULT_MENU_ALIGNMENT
     && root.hspace === DEFAULT_MENU_HSPACE && root.vspace === DEFAULT_MENU_VSPACE
+    && Object.keys(root.colors).length === 0
     && tree.maxDepth === DEFAULT_MENU_DEPTH;
 }
 
@@ -185,9 +320,11 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     orientation: DEFAULT_MENU_ORIENTATION,
     anchor: DEFAULT_MENU_ANCHOR,
     sticky: false,
+    requirePin: false,
     alignment: DEFAULT_MENU_ALIGNMENT,
     hspace: DEFAULT_MENU_HSPACE,
     vspace: DEFAULT_MENU_VSPACE,
+    colors: {},
   };
   parent.children.push(node);
   return node;
@@ -228,6 +365,43 @@ export function moveMenu(tree: MenuTree, id: string, targetId: string): boolean 
   parent.children = parent.children.filter((child) => child !== node);
   node.parentId = target.id;
   target.children.push(node);
+  relabelTree(tree);
+  return true;
+}
+
+/**
+ * True if a menu can take the place of the target, in front of or behind it: not the main menu, not next
+ * to itself, not next to one of its own submenus, and the result has to fit into the maximum depth.
+ */
+export function canMoveMenuBeside(tree: MenuTree, id: string, targetId: string): boolean {
+  const node = findMenu(tree, id);
+  const target = findMenu(tree, targetId);
+  if (!node || !target || node === target || node.parentId == null || target.parentId == null) {
+    return false;
+  }
+  if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
+    return false;
+  }
+  return menuDepth(tree, targetId) + menuHeight(node) <= tree.maxDepth;
+}
+
+/**
+ * Moves a menu with its submenus in front of or behind another menu, so it becomes its neighbour within
+ * the same parent; all labels are numbered anew by position.
+ */
+export function moveMenuBeside(tree: MenuTree, id: string, targetId: string, after: boolean): boolean {
+  if (!canMoveMenuBeside(tree, id, targetId)) {
+    return false;
+  }
+  const node = findMenu(tree, id)!;
+  const target = findMenu(tree, targetId)!;
+  const parent = findMenu(tree, target.parentId!)!;
+  const ownParent = findMenu(tree, node.parentId!)!;
+  ownParent.children = ownParent.children.filter((child) => child !== node);
+  node.parentId = parent.id;
+  // the position of the target is taken after the menu was taken out of its old place
+  const position = parent.children.indexOf(target);
+  parent.children.splice(after ? position + 1 : position, 0, node);
   relabelTree(tree);
   return true;
 }
@@ -314,9 +488,11 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       orientation: node.orientation,
       anchor: node.anchor,
       sticky: node.sticky,
+      requirePin: node.requirePin || undefined,
       alignment: node.alignment,
       hspace: node.hspace,
       vspace: node.vspace,
+      colors: storedMenuColors(node.colors),
     };
     properties.push([MENU_PROPERTY_PREFIX + node.id, JSON.stringify(value)]);
     for (const language of Object.keys(node.labels).sort()) {
@@ -349,7 +525,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -368,14 +544,18 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       ? (data.anchor as MenuAnchor) : DEFAULT_MENU_ANCHOR;
     const hspace = readSpace(data.hspace, DEFAULT_MENU_HSPACE);
     const vspace = readSpace(data.vspace, DEFAULT_MENU_VSPACE);
+    const colors = readMenuColors(data.colors);
     if (id === MENU_ROOT_ID) {
       tree.root.items = items;
       tree.root.orientation = orientation;
       tree.root.anchor = anchorFor(orientation, anchor);
       tree.root.sticky = data.sticky === true;
+      /* the main menu is always shown: a mark in the file is dropped, so it can never stay locked */
+      tree.root.requirePin = false;
       tree.root.alignment = readAlignment(data.alignment);
       tree.root.hspace = hspace;
       tree.root.vspace = vspace;
+      tree.root.colors = colors;
       continue;
     }
     nodes.set(id, {
@@ -388,9 +568,11 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       orientation,
       anchor: anchorFor(orientation, anchor),
       sticky: data.sticky === true,
+      requirePin: data.requirePin === true,
       alignment: readAlignment(data.alignment),
       hspace,
       vspace,
+      colors,
     });
   }
   if (!found) {

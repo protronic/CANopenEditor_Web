@@ -9,9 +9,9 @@
 */
 
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { DeviceDocument, OdEntry } from './model/device';
-import { OpenDevice, ProjectStore } from './state/project.store';
-import { MenuNode, anchorFor, findMenu } from './xdd/menu';
+import { DeviceDocument, OdEntry } from '../model/device';
+import { OpenDevice, ProjectStore } from '../state/project.store';
+import { MenuColorKey, MenuColors, MenuDefaults, MenuNode, anchorFor, findMenu } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -19,10 +19,11 @@ import {
   fallbackOf,
   formatMetaAddress,
   isValidMultiplier,
+  numberOf,
   languagesOf,
   usedBy,
   valueTexts,
-} from './xdd/meta';
+} from '../xdd/meta';
 
 /** One row of the simulated display: a submenu to enter or a linked object to select. */
 export interface PreviewRow {
@@ -38,6 +39,15 @@ export interface PreviewRow {
 }
 
 /**
+ * One click in the preview: the menu the click happened in, and the linked object that was clicked.
+ * Without an address the click opened a submenu, so only the menu is of interest.
+ */
+export interface PreviewReveal {
+  menuId: string;
+  address?: MetaAddress;
+}
+
+/**
  * One pane of the menu preview: the entries of a menu. Without sticky, clicking a submenu shows it in this
  * pane; with sticky, the entries stay as a bar and the selected submenu is shown in a nested pane —
  * recursively, so sticky submenus keep their own submenus as well.
@@ -46,100 +56,8 @@ export interface PreviewRow {
   selector: 'app-menu-preview-pane',
   standalone: true,
   imports: [MenuPreviewPaneComponent],
-  template: `
-    @if (shown(); as node) {
-      <div class="pane" [class.sticky]="sticky()"
-           [class]="sticky() ? 'anchor-' + anchorName() + ' orient-' + orientation() : ''">
-        @if (sticky()) {
-          <div class="pv-list pv-bar" [class.horizontal]="orientation() === 'horizontal'" [class]="'align-' + alignment()"
-               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
-            @for (row of rows(); track $index; let i = $index) {
-              <button type="button" class="pv-row" [class.pv-selected]="row.kind === 'menu' && activeId() === row.node?.id"
-                      [class.pv-item]="row.kind === 'item'" [class.pv-dangling]="row.dangling" (click)="clickBarRow(i)">
-                @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
-                } @else {
-                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
-                }
-              </button>
-            } @empty {
-              <div class="pv-empty">Empty menu</div>
-            }
-          </div>
-          @if (activeChild(); as child) {
-            <div class="pv-content" [style]="contentMarginStyle()">
-              <app-menu-preview-pane [node]="child" [device]="device()" [language]="language()"
-                                     (selectedItem)="selectedItem.emit($event)" />
-            </div>
-          } @else {
-            <div class="pv-content"><div class="pv-empty">No submenu</div></div>
-          }
-        } @else {
-          <div class="pv-list" [class.horizontal]="orientation() === 'horizontal'" [class.anchor-end]="anchorEnd()" [class]="'align-' + alignment()"
-               [style.--pv-hspace]="hspace() + 'px'" [style.--pv-vspace]="vspace() + 'px'">
-            @for (row of rows(); track $index; let i = $index) {
-              <button type="button" class="pv-row" [class.pv-selected]="selected() === i" [class.pv-item]="row.kind === 'item'"
-                      [class.pv-dangling]="row.dangling" (click)="clickRow(i)">
-                @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
-                } @else {
-                  <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
-                }
-              </button>
-            } @empty {
-              <div class="pv-empty">Empty menu</div>
-            }
-          </div>
-        }
-      </div>
-    }
-  `,
-  styles: [`
-    :host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    /* sticky: the entry bar stays shown; the content of the selected submenu is placed around it
-       according to the anchor: top: below, bottom: above, left: to the right, right: to the left */
-    .pane.sticky { flex-direction: row; }
-    .pane.sticky.anchor-top { flex-direction: column; }
-    .pane.sticky.anchor-bottom { flex-direction: column-reverse; }
-    .pane.sticky.anchor-left { flex-direction: row; }
-    .pane.sticky.anchor-right { flex-direction: row-reverse; }
-    .pv-list.pv-bar { flex: none; max-height: 45%; }
-    .pane.sticky.anchor-left .pv-list.pv-bar, .pane.sticky.anchor-right .pv-list.pv-bar { max-height: none; max-width: 45%; }
-    .pv-content { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--pv-line); }
-    /* spacing between the single entries, from the second entry on so the first stays at the top/left:
-       vertical distance when stacked (vertical), horizontal when in a row (horizontal) */
-    .pv-list:not(.horizontal) .pv-row + .pv-row { margin-top: var(--pv-vspace, 0px); }
-    .pv-list.horizontal .pv-row + .pv-row { margin-left: var(--pv-hspace, 0px); }
-    /* alignment of the entries along the orientation axis: end (bottom/right), center, or fit
-       (distributed over the whole list area, replacing the fixed entry spacing) */
-    .pv-list.align-end { justify-content: flex-end; }
-    .pv-list.align-center { justify-content: center; }
-    .pv-list.align-fit { justify-content: space-between; }
-    .pv-list.align-fit .pv-row + .pv-row { margin-top: 0; margin-left: 0; }
-    /* the border between the entry bar and the nested content; the margin itself is set inline
-       (contentMarginStyle), on the cross axis of the orientation */
-    .pane.sticky.anchor-left .pv-content { border-top: 0; border-left: 1px solid var(--pv-line); }
-    .pane.sticky.anchor-right .pv-content { border-top: 0; border-right: 1px solid var(--pv-line); }
-    .pane.sticky.anchor-bottom .pv-content { border-top: 0; border-bottom: 1px solid var(--pv-line); }
-    .pv-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-    .pv-list.horizontal { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
-    .pv-list.horizontal .pv-row { width: auto; border-bottom: 0; border-right: 1px solid var(--pv-row-line); }
-    /* the anchor acts on the cross axis: vertical (top/bottom) when the entries lie in a row, horizontal (left/right) when stacked */
-    .pv-list.horizontal.anchor-end { align-content: flex-end; }
-    .pv-list:not(.horizontal).anchor-end { align-items: flex-end; }
-    /* in the vertical layout the anchor applies to the submenus only; data objects stay left aligned */
-    .pv-list:not(.horizontal).anchor-end .pv-item { align-self: flex-start; }
-    .pv-row { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; padding: 0.3rem 0.6rem; border: 0;
-      background: transparent; color: inherit; font-size: 0.85em; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
-    .pv-row:hover { background: var(--pv-hover); }
-    .pv-row.pv-selected { background: var(--teal); color: #fff; }
-    .pv-row.pv-dangling .pv-label { font-style: italic; opacity: 0.6; }
-    .pv-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pv-enter { flex: none; opacity: 0.7; }
-    .pv-value { flex: none; font-family: var(--mono); font-size: 0.68em; opacity: 0.65; }
-    .pv-empty { padding: 0.8rem 0.6rem; font-size: 0.8em; font-style: italic; opacity: 0.6; }
-  `],
+  templateUrl: './menu-preview-pane.components.html',
+  styleUrl: './menu-preview-pane.components.scss',
 })
 export class MenuPreviewPaneComponent {
   /** Menu this pane is rooted at. */
@@ -148,12 +66,19 @@ export class MenuPreviewPaneComponent {
   /** Shown language, passed down from the preview window. */
   readonly language = input('');
   /**
+   * True once the PIN was entered in the preview window. A submenu that asks for the PIN (Require PIN to
+   * display) has no entry before that: the preview does not show what is behind the lock.
+   */
+  readonly pinReleased = input(false);
+  /**
    * Emitted when the pane navigates to another menu. Only the root pane is wired to it: it moves the whole
    * preview window. Nested panes navigate within themselves, so their sticky parent menu stays shown.
    */
   readonly shownChange = output<string>();
   /** Emitted when a row is selected (shown in the status line of the preview window). */
   readonly selectedItem = output<PreviewRow | null>();
+  /** Emitted on every click: the menu it happened in and, for a linked object, its address. */
+  readonly reveal = output<PreviewReveal>();
 
   private readonly store = inject(ProjectStore);
 
@@ -208,8 +133,9 @@ export class MenuPreviewPaneComponent {
       const node = this.shown();
       if (node?.sticky) {
         const active = this.activeId();
-        if (!active || !node.children.some((child) => child.id === active)) {
-          this.activeId.set(node.children[0]?.id ?? null);
+        const children = this.visibleChildren();
+        if (!active || !children.some((child) => child.id === active)) {
+          this.activeId.set(children[0]?.id ?? null);
         }
       }
     });
@@ -225,8 +151,7 @@ export class MenuPreviewPaneComponent {
   /** The submenu selected in the bar of a sticky pane. */
   readonly activeChild = computed<MenuNode | null>(() => {
     this.revision();
-    const node = this.shown();
-    return node ? node.children.find((child) => child.id === this.activeId()) ?? null : null;
+    return this.visibleChildren().find((child) => child.id === this.activeId()) ?? null;
   });
 
   /** Normalized anchor of the shown menu. */
@@ -258,6 +183,63 @@ export class MenuPreviewPaneComponent {
     this.revision();
     return this.shown()?.vspace ?? 0;
   });
+
+  /**
+   * Colors set for the shown menu; roles that are not set stay empty and follow the preview palette.
+   * A copy on every change: the menu objects are mutated in place, and a computed that returned the same
+   * object would not tell its dependents — the lines would keep their old colour until the pane is built
+   * again.
+   */
+  readonly colors = computed<MenuColors>(() => {
+    this.revision();
+    return { ...this.shown()?.colors };
+  });
+
+  /** Colors every menu falls back to; empty while the user interface has none. A copy, for the same reason. */
+  private readonly defaults = computed<MenuDefaults>(() => {
+    this.revision();
+    return { ...this.meta()?.document.menuDefaults };
+  });
+
+  /** The color of one role: the one set for the menu, else the default of the file, else the palette. */
+  private color(key: MenuColorKey): string | null {
+    return this.colors()[key] ?? this.defaults()[key] ?? null;
+  }
+
+  /**
+   * Text color of a row, from the colors of the shown menu; null keeps the color of the preview. A role
+   * of the selected element does not fall back on the role of the not selected one: the two are set
+   * separately, and a menu that sets only one of them keeps the palette for the other.
+   */
+  rowText(row: PreviewRow, selected: boolean): string | null {
+    if (row.kind === 'menu') {
+      return this.color(selected ? 'submenuSelectedText' : 'submenuText');
+    }
+    return this.color(selected ? 'itemSelectedText' : 'itemText');
+  }
+
+  /** Background of a row, from the colors of the shown menu; null keeps the background of the preview. */
+  rowBackground(row: PreviewRow, selected: boolean): string | null {
+    if (row.kind === 'menu') {
+      return this.color(selected ? 'submenuSelectedBackground' : 'submenuBackground');
+    }
+    return this.color(selected ? 'itemSelectedBackground' : 'itemBackground');
+  }
+
+  /** Background of a row while it is pressed; only a not selected entry or submenu has one. */
+  rowPressed(row: PreviewRow, selected: boolean): string | null {
+    if (selected) {
+      return null;
+    }
+    return row.kind === 'menu' ? this.color('submenuPressed') : this.color('itemPressed');
+  }
+
+  /**
+   * Lines between the entries of this menu, and to a submenu it keeps next to them. Always a value: a
+   * nested pane has to set the colours itself, otherwise it inherits the lines of the pane it hangs in.
+   */
+  readonly rowLine = computed(() => this.color('line') ?? 'var(--pv-row-line-base)');
+  readonly stickyLine = computed(() => this.color('stickyLine') ?? 'var(--pv-sticky-line-base)');
 
   /**
    * Margin between the entry bar and the nested content of a sticky menu, on the cross axis of the
@@ -299,9 +281,13 @@ export class MenuPreviewPaneComponent {
       this.selected.set(-1);
       this.selectedItem.emit(null);
       this.shownChange.emit(row.node.id);
+      this.reveal.emit({ menuId: row.node.id });
     } else {
       this.selected.set(this.selected() === index ? -1 : index);
       this.selectedItem.emit(this.selected() === index ? row : null);
+      if (this.selected() === index) {
+        this.revealObject(row);
+      }
     }
   }
 
@@ -314,10 +300,26 @@ export class MenuPreviewPaneComponent {
     if (row.kind === 'menu' && row.node) {
       this.activeId.set(row.node.id);
       this.selectedItem.emit(null);
+      this.reveal.emit({ menuId: row.node.id });
     } else {
       this.selectedItem.emit(row);
+      this.revealObject(row);
     }
   }
+
+  /** Reports a clicked object together with the menu it is listed in. */
+  private revealObject(row: PreviewRow): void {
+    const menu = this.shown();
+    if (menu && row.address) {
+      this.reveal.emit({ menuId: menu.id, address: row.address });
+    }
+  }
+
+  /** Submenus of the shown menu that have an entry: one that asks for the PIN only after the release. */
+  readonly visibleChildren = computed<MenuNode[]>(() => {
+    this.revision();
+    return (this.shown()?.children ?? []).filter((child) => !child.requirePin || this.pinReleased());
+  });
 
   private rowsOf(node: MenuNode): PreviewRow[] {
     const meta = this.meta();
@@ -326,7 +328,7 @@ export class MenuPreviewPaneComponent {
     }
     const language = this.shownLanguage();
     const fallback = this.fallback();
-    const rows: PreviewRow[] = node.children.map((child) => ({
+    const rows: PreviewRow[] = this.visibleChildren().map((child) => ({
       kind: 'menu',
       node: child,
       addressText: '',
@@ -375,13 +377,4 @@ export class MenuPreviewPaneComponent {
     }
     return source.defaultValue + (unit ? ' ' + unit : '');
   }
-}
-
-/** Number of a stored value text; null if it is not a number. */
-function numberOf(text: string): number | null {
-  if (!text) {
-    return null;
-  }
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
 }

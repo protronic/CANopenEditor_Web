@@ -1,15 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry, findObject, hex4 } from '../model/device';
 import { addMapping, addPdo, pdoSlots, setMappingEntry, setPdoField } from './pdo';
+import { readFixture } from './spec-fixtures';
 import { XddFormatError, parseXdd, writeXdd } from './xdd-codec';
 
-const minimal = readFileSync(resolve(process.cwd(), '../Tests/minimal_project.xdd'), 'utf8');
+// from a sibling checkout of the desktop CANopenEditor; tests needing it are skipped without it
+const minimal = readFixture(resolve(process.cwd(), '../Tests/minimal_project.xdd'));
 
 describe('parseXdd', () => {
-  it('reads the CANopenEditor minimal XDD 1.1 project', () => {
-    const document = parseXdd(minimal);
+  it.skipIf(minimal == null)('reads the CANopenEditor minimal XDD 1.1 project', () => {
+    const document = parseXdd(minimal!);
 
     expect(document.schemaVersion).toBe('1.1');
     expect(document.productName).toBe('minimal_test');
@@ -127,8 +128,8 @@ describe('parseXdd', () => {
 });
 
 describe('writeXdd', () => {
-  it('round-trips the minimal project and keeps edited values', () => {
-    const document = parseXdd(minimal);
+  it.skipIf(minimal == null)('round-trips the minimal project and keeps edited values', () => {
+    const document = parseXdd(minimal!);
     const rewritten = parseXdd(writeXdd(document, new Date('2026-11-03T09:00:00Z')));
     expect(rewritten.schemaVersion).toBe('1.1');
     expect(rewritten.productName).toBe('minimal_test');

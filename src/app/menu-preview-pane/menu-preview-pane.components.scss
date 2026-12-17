@@ -1,0 +1,59 @@
+
+    :host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    /* every pane is opaque in the colour of the palette, so a nested menu without a colour of its own
+       does not show the colour of the menu it is nested in; a colour set for the menu overrides it */
+    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--pv-bg); }
+    /* sticky: the entry bar stays shown; the content of the selected submenu is placed around it
+       according to the anchor: top: below, bottom: above, left: to the right, right: to the left */
+    .pane.sticky { flex-direction: row; }
+    .pane.sticky.anchor-top { flex-direction: column; }
+    .pane.sticky.anchor-bottom { flex-direction: column-reverse; }
+    .pane.sticky.anchor-left { flex-direction: row; }
+    .pane.sticky.anchor-right { flex-direction: row-reverse; }
+    .pv-list.pv-bar { flex: none; max-height: 45%; }
+    .pane.sticky.anchor-left .pv-list.pv-bar, .pane.sticky.anchor-right .pv-list.pv-bar { max-height: none; max-width: 45%; }
+    .pv-content { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--pv-sticky-line, var(--pv-line)); }
+    /* spacing between the single entries, from the second entry on so the first stays at the top/left:
+       vertical distance when stacked (vertical), horizontal when in a row (horizontal) */
+    .pv-list:not(.horizontal) .pv-row + .pv-row { margin-top: var(--pv-vspace, 0px); }
+    .pv-list.horizontal .pv-row + .pv-row { margin-left: var(--pv-hspace, 0px); }
+    /* alignment of the entries along the orientation axis: end (bottom/right), center, or fit
+       (distributed over the whole list area, replacing the fixed entry spacing) */
+    .pv-list.align-end { justify-content: flex-end; }
+    .pv-list.align-center { justify-content: center; }
+    .pv-list.align-fit { justify-content: space-between; }
+    .pv-list.align-fit .pv-row + .pv-row { margin-top: 0; margin-left: 0; }
+    /* the border between the entry bar and the nested content; the margin itself is set inline
+       (contentMarginStyle), on the cross axis of the orientation */
+    .pane.sticky.anchor-left .pv-content { border-top: 0; border-left: 1px solid var(--pv-sticky-line, var(--pv-line)); }
+    .pane.sticky.anchor-right .pv-content { border-top: 0; border-right: 1px solid var(--pv-sticky-line, var(--pv-line)); }
+    .pane.sticky.anchor-bottom .pv-content { border-top: 0; border-bottom: 1px solid var(--pv-sticky-line, var(--pv-line)); }
+    .pv-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    .pv-list.horizontal { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+    .pv-list.horizontal .pv-row { width: auto; border-bottom: 0; border-right: 1px solid var(--pv-row-line); }
+    /* the anchor acts on the cross axis: vertical (top/bottom) when the entries lie in a row, horizontal (left/right) when stacked */
+    .pv-list.horizontal.anchor-end { align-content: flex-end; }
+    .pv-list:not(.horizontal).anchor-end { align-items: flex-end; }
+    /* in the vertical layout the anchor applies to the submenus only; data objects stay left aligned */
+    .pv-list:not(.horizontal).anchor-end .pv-item { align-self: flex-start; }
+    /* every text of the menu has the font size of the preview: the path, the entries, their values,
+       the arrows and the hints. Only the family of the values differs (mono, for digits). */
+    /* a row is opaque in the colour of its own category, like the pane: a role that is not set for this
+       menu must not let the colour of another menu or category shine through the entry. Corners are
+       square, the row fills the width of the list */
+    .pv-row { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; padding: 0.3rem 0.6rem; border: 0;
+      border-radius: 0; background: var(--pv-row-bg); color: inherit; font-size: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--pv-row-line); }
+    /* hover and pressed colour are laid over the entry, not in place of it: the palette colour of the
+       hover is translucent, and it must tint the entry instead of letting the background of the menu
+       through. A pressed colour set for the menu is opaque and covers the entry */
+    .pv-row:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
+    .pv-row:not(.pv-selected):active {
+      background-image: linear-gradient(var(--pv-row-pressed, var(--pv-hover)), var(--pv-row-pressed, var(--pv-hover)));
+    }
+    .pv-row.pv-selected { background: var(--teal); color: #fff; }
+    .pv-row.pv-dangling .pv-label { font-style: italic; opacity: 0.6; }
+    .pv-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pv-enter { flex: none; opacity: 0.7; }
+    .pv-value { flex: none; font-family: var(--mono); font-size: inherit; opacity: 0.65; }
+    .pv-empty { padding: 0.8rem 0.6rem; font-size: inherit; font-style: italic; opacity: 0.6; }
+  

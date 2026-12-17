@@ -1,0 +1,54 @@
+
+    <div class="modal-back" (click)="closed.emit()">
+      <div class="modal profile-modal clone-modal" appDraggable (click)="$event.stopPropagation()" role="dialog" aria-labelledby="clone-title">
+        <h2 id="clone-title">Insert OD Objects</h2>
+        <label>Target
+          <select [ngModel]="targetId" (ngModelChange)="setTarget($event)">
+            @for (device of store.devices(); track device.id) {
+              <option [value]="device.id">{{ device.document.productName || 'Unnamed' }}</option>
+            }
+          </select>
+        </label>
+        <label>Index Offset (single or space separated list for multiple insert)
+          <input [ngModel]="offsetText" (ngModelChange)="setOffset($event)" />
+        </label>
+        @if (message()) {
+          <p class="error">{{ message() }}</p>
+        }
+        <div class="profile-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Insert</th>
+                <th>Original Object</th>
+                @for (offset of offsets(); track $index) {
+                  <th>Offset {{ offset }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.entry.index) {
+                <tr [class.blocked]="row.conflict">
+                  <td>
+                    @if (!row.conflict) {
+                      <input type="checkbox" [checked]="isChecked(row)" (change)="toggle(row)" />
+                    }
+                  </td>
+                  <td>0x{{ hex(row.entry.index) }} - {{ row.entry.name }}</td>
+                  @for (cell of row.cells; track $index) {
+                    <td class="mono" [class.conflict]="cell.conflict">{{ cell.label }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="modal-actions">
+          <button type="button" (click)="insert()" [disabled]="!canInsert()">Insert</button>
+          <button type="button" class="quiet" (click)="uncheckAll()">Uncheck all</button>
+          <span class="modal-spacer"></span>
+          <button type="button" class="quiet" (click)="closed.emit()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  
