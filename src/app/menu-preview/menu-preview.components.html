@@ -91,6 +91,7 @@
         } @else {
           @if (currentNode(); as node) {
             <app-menu-preview-pane [node]="node" [device]="device()" [language]="shownLanguage()" [pinReleased]="released()"
+                                   [focusId]="focusId()" (openMenu)="openLinkTarget($event)"
                                    (shownChange)="currentId.set($event)" (selectedItem)="selectedRow.set($event)"
                                    (reveal)="onReveal($event)" />
           }

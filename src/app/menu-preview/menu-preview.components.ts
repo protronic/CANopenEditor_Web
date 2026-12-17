@@ -11,7 +11,7 @@
 import { Component, ElementRef, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes } from '../xdd/menu';
+import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes, menuStickyRoot } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
 import { MenuPreviewPaneComponent, PreviewReveal, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 import { PinEntry } from './pin-entry';
@@ -50,6 +50,11 @@ export class MenuPreviewComponent {
 
   /** Id of the menu shown in the root pane. */
   readonly currentId = signal<string>(MENU_ROOT_ID);
+  /**
+   * Menu the panes descend to, set when a link was clicked: the menu it opens appears with the sticky menus
+   * above it, exactly as if the user had entered them one by one instead of taking the shortcut.
+   */
+  readonly focusId = signal<string | null>(null);
   /** Row selected in a pane, shown in the status line. */
   readonly selectedRow = signal<PreviewRow | null>(null);
   /**
@@ -170,6 +175,11 @@ export class MenuPreviewComponent {
       return '';
     }
     if (row.kind === 'menu' && row.node) {
+      if (row.node.linkTargetId != null) {
+        const tree = this.tree();
+        const target = tree ? findMenu(tree, row.node.linkTargetId) : null;
+        return `${row.name} — link to ${target ? target.label : 'no menu: nothing is behind this entry'}`;
+      }
       const count = menuNodes({ root: row.node, maxDepth: 0 }).length - 1;
       const template = row.node.uiTemplate ? `, UI template "${row.node.uiTemplate}"` : '';
       return `${row.name} — submenu with ${count} entr${count === 1 ? 'y' : 'ies'}${template}`;
@@ -190,6 +200,7 @@ export class MenuPreviewComponent {
   back(): void {
     const node = this.currentNode();
     if (node?.parentId != null) {
+      this.focusId.set(null);
       this.currentId.set(node.parentId);
       this.selectedRow.set(null);
       this.pin.leave();
@@ -203,12 +214,28 @@ export class MenuPreviewComponent {
    * of the PIN hangs below the shown menu, so a click on any menu of the path leaves it.
    */
   jump(id: string): void {
+    this.focusId.set(null);
     if (id !== this.currentNode()?.id) {
       this.currentId.set(id);
       this.selectedRow.set(null);
     }
     this.pin.leave();
     this.onReveal({ menuId: id });
+  }
+
+  /**
+   * Opens the menu a link of the preview points at, the way the display would reach it without the shortcut:
+   * the panes start at the highest sticky menu above the target, so every sticky menu of the way stays
+   * shown, and only then does the target take the place of the entries.
+   */
+  openLinkTarget(target: MenuNode): void {
+    const tree = this.tree();
+    const root = tree ? menuStickyRoot(tree, target.id) ?? target : target;
+    this.currentId.set(root.id);
+    this.focusId.set(root.id === target.id ? null : target.id);
+    this.selectedRow.set(null);
+    this.pin.leave();
+    this.onReveal({ menuId: target.id });
   }
 
   /**

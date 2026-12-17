@@ -8,10 +8,10 @@
     (at your option) any later version.
 */
 
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DeviceDocument, OdEntry } from '../model/device';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColorKey, MenuColors, MenuDefaults, MenuNode, anchorFor, findMenu } from '../xdd/menu';
+import { MenuColorKey, MenuColors, MenuDefaults, MenuNode, anchorFor, findMenu, menuChildToward } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -70,6 +70,17 @@ export class MenuPreviewPaneComponent {
    * display) has no entry before that: the preview does not show what is behind the lock.
    */
   readonly pinReleased = input(false);
+  /**
+   * Menu the panes have to descend to, set when a link opened a menu: every sticky bar of the way activates
+   * the child that leads to it, so the menu appears with the sticky menus above it — as it does when the
+   * user reaches it by entering the menus one by one.
+   */
+  readonly focusId = input<string | null>(null);
+  /**
+   * Emitted when a link was clicked: the menu it opens. The panes above cannot show it as their own content,
+   * because the sticky menus above the target belong to the window; it starts the chain there.
+   */
+  readonly openMenu = output<MenuNode>();
   /**
    * Emitted when the pane navigates to another menu. Only the root pane is wired to it: it moves the whole
    * preview window. Nested panes navigate within themselves, so their sticky parent menu stays shown.
@@ -139,6 +150,38 @@ export class MenuPreviewPaneComponent {
         }
       }
     });
+    // a link opened a menu: take one step toward it, so the sticky menus above it stay shown
+    effect(() => {
+      const focus = this.focusId();
+      const shown = this.shown();
+      untracked(() => this.descend(focus, shown));
+    });
+  }
+
+  /**
+   * One step toward the menu a link opened: the sticky bar activates the child that leads to it, any other
+   * pane takes that child over as the menu it shows and carries on. Nothing happens while the pane already
+   * shows the menu, or while the menu is not below it.
+   */
+  private descend(focus: string | null, shown: MenuNode | null): void {
+    if (!focus || !shown || shown.id === focus) {
+      return;
+    }
+    const child = this.routeChild(shown, focus);
+    if (!child) {
+      return;
+    }
+    if (shown.sticky) {
+      this.activeId.set(child.id);
+    } else {
+      this.shownId.set(child.id);
+    }
+  }
+
+  /** The submenu of the shown menu that lies on the way to the menu a link opened, if there is one. */
+  private routeChild(node: MenuNode, focus: string): MenuNode | null {
+    const tree = this.meta()?.document.menu;
+    return tree ? menuChildToward(tree, node.id, focus) : null;
   }
 
   /** Rows of the shown menu: submenus first, then the linked objects, both in their defined order. */
@@ -277,17 +320,21 @@ export class MenuPreviewPaneComponent {
       return;
     }
     if (row.kind === 'menu' && row.node) {
-      this.shownId.set(row.node.id);
-      this.selected.set(-1);
-      this.selectedItem.emit(null);
-      this.shownChange.emit(row.node.id);
-      this.reveal.emit({ menuId: row.node.id });
-    } else {
-      this.selected.set(this.selected() === index ? -1 : index);
-      this.selectedItem.emit(this.selected() === index ? row : null);
-      if (this.selected() === index) {
-        this.revealObject(row);
+      // a link opens the menu it points to instead of itself; the window shows it, because the sticky
+      // menus above the target belong to it
+      const target = this.linkTarget(row.node);
+      if (target) {
+        this.selected.set(-1);
+        this.selectedItem.emit(null);
+        this.openMenu.emit(target);
+        this.reveal.emit({ menuId: target.id });
       }
+      return;
+    }
+    this.selected.set(this.selected() === index ? -1 : index);
+    this.selectedItem.emit(this.selected() === index ? row : null);
+    if (this.selected() === index) {
+      this.revealObject(row);
     }
   }
 
@@ -298,13 +345,35 @@ export class MenuPreviewPaneComponent {
       return;
     }
     if (row.kind === 'menu' && row.node) {
+      if (row.node.linkTargetId != null) {
+        // a link opens a menu of its own: it takes the window over instead of becoming a nested submenu
+        const target = this.linkTarget(row.node);
+        if (target) {
+          this.selectedItem.emit(null);
+          this.openMenu.emit(target);
+          this.reveal.emit({ menuId: target.id });
+        }
+        return;
+      }
       this.activeId.set(row.node.id);
       this.selectedItem.emit(null);
       this.reveal.emit({ menuId: row.node.id });
-    } else {
-      this.selectedItem.emit(row);
-      this.revealObject(row);
+      return;
     }
+    this.selectedItem.emit(row);
+    this.revealObject(row);
+  }
+
+  /**
+   * The menu a row opens: the row itself, or for a link the menu its target names. Null for a link without
+   * a target — nothing is behind such an entry.
+   */
+  private linkTarget(node: MenuNode): MenuNode | null {
+    const tree = this.meta()?.document.menu;
+    if (node.linkTargetId == null) {
+      return node;
+    }
+    return tree ? findMenu(tree, node.linkTargetId) : null;
   }
 
   /** Reports a clicked object together with the menu it is listed in. */

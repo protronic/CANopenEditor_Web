@@ -36,7 +36,9 @@
           <div class="mn-tree">
             <div class="mn-tools">
               <button type="button" class="quiet" (click)="addSubmenu(node)" [disabled]="!canAdd(node)"
-                      [title]="canAdd(node) ? 'Add a submenu to the selected menu' : 'The maximum depth is reached'">Add submenu</button>
+                      [title]="canAdd(node) ? 'Add a submenu to the selected menu' : 'The maximum depth is reached, or the menu is a link'">Add submenu</button>
+              <button type="button" class="quiet" (click)="addLink(node)" [disabled]="!canAdd(node)"
+                      [title]="canAdd(node) ? 'Add a link to the selected menu: an entry that opens another menu, without entries of its own' : 'The maximum depth is reached, or the menu is a link'">Add link</button>
               <button type="button" class="quiet" (click)="rename()" title="Edit the labels of the selected menu">Rename</button>
               <button type="button" class="quiet" (click)="deleteMenu(node)" [disabled]="node.parentId == null"
                       title="Delete the selected menu with its submenus; the objects stay in the user interface">Delete</button>
@@ -58,6 +60,13 @@
                     <span class="mn-twisty"></span>
                   }
                   <span class="mn-label">{{ row.node.label }}</span>
+                  @if (row.node.linkTargetId != null) {
+                    <!-- a link opens another menu instead of holding entries: the target stands next to it -->
+                    <span class="mn-tag" [class.warn]="linkTargetMissing(row.node)"
+                          [title]="linkTargetMissing(row.node) ? 'No target menu: nothing is behind this entry' : 'Opens ' + linkTargetLabel(row.node)">
+                      → {{ linkTargetLabel(row.node) || 'no target' }}
+                    </span>
+                  }
                   @if (row.node.requirePin) {
                     <!-- the display asks for its PIN before it shows this menu: the closed lock of the preview -->
                     <span class="mn-lock" title="The display asks for its PIN before it shows this menu" aria-label="Asks for its PIN">
@@ -157,68 +166,90 @@
               </div>
             </div>
 
-            <div class="mn-picker">
-              <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
-                     (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
-              @if (pickerOpen) {
-                <div class="mn-matches">
-                  @for (match of matches(); track match.key; let i = $index) {
-                    @let linked = isLinked(node, match.address);
-                    <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
-                         (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
-                         [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
-                      <span class="mn-address">{{ match.addressText }}</span>
-                      <span class="mn-name">{{ match.name }}</span>
-                      <span class="mn-text">{{ match.text }}</span>
-                      @if (linked) { <small class="mn-tag">in menu</small> }
-                    </div>
-                  } @empty {
-                    <span class="hint mn-none">No object matches.</span>
-                  }
-                  @if (moreMatches()) {
-                    <span class="hint mn-none">More objects match; refine the search.</span>
-                  }
-                </div>
-              }
-            </div>
+            <!-- a link opens another menu: it has the settings of a submenu but no entries of its own, so
+                 the menu it points to takes the place of the object list -->
+            @if (isLink(node)) {
+              <div class="mn-target">
+                <label class="mn-inline" title="Menu this entry opens; other links are no target, they hold no entries themselves">
+                  Target menu
+                  <select [ngModel]="node.linkTargetId" (ngModelChange)="setLinkTarget(node, $event)" aria-label="Target menu">
+                    <option value="">— not chosen —</option>
+                    @for (target of linkTargets(node); track target.id) {
+                      <option [value]="target.id">{{ targetOption(target) }}</option>
+                    }
+                  </select>
+                </label>
+                @if (linkTargetMissing(node)) {
+                  <span class="mn-tag warn" title="Choose a menu, or the display shows an entry that opens nothing">no target menu</span>
+                }
+                <span class="hint">A link opens the chosen menu and holds no entries and no submenus of its own.</span>
+              </div>
+            }
 
-            <div class="mn-scroll">
-              <table>
-                <thead>
-                  <tr><th>Address</th><th>Name</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th><th class="mn-actions"></th></tr>
-                </thead>
-                <tbody>
-                  @for (row of itemRows(); track $index; let i = $index) {
-                    <tr [class.dangling]="row.dangling" [class.drop-before]="dropItem?.index === i && !dropItem?.after"
-                        [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
-                        [class.mn-revealed]="revealedKey() === row.key"
-                        draggable="true" title="Drag to change the order"
-                        (dblclick)="edit(row)" (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
-                        (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
-                      <td><span class="mn-grip">⠿</span>{{ row.addressText }}</td>
-                      <td>
-                        @if (row.dangling) {
-                          <span class="mn-tag warn" title="This address is not in the user interface (any more)">dangling</span>
-                        } @else {
-                          {{ row.text || row.name }}@if (row.text && row.text !== row.name) {<small class="mn-tech">{{ row.name }}</small>}
-                        }
-                      </td>
-                      <td class="export-col">
-                        @if (!row.dangling) {
-                          @if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}
-                        }
-                      </td>
-                      <td class="mn-actions">
-                        <button type="button" class="quiet" (click)="edit(row)" [disabled]="row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
-                        <button type="button" class="quiet" (click)="removeItem(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr class="mn-empty-row"><td colspan="4" class="hint">No objects in this menu. Use “Add object…” above.</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            @if (!isLink(node)) {
+              <div class="mn-picker">
+                <input class="mn-search" placeholder="Add object… (address, name, text)" [(ngModel)]="query" (ngModelChange)="openPicker()"
+                       (focus)="openPicker()" (keydown)="onPickerKey($event, node)" aria-label="Add or remove object" />
+                @if (pickerOpen) {
+                  <div class="mn-matches">
+                    @for (match of matches(); track match.key; let i = $index) {
+                      @let linked = isLinked(node, match.address);
+                      <div class="mn-match" [class.active]="i === activeMatch" [class.linked]="linked"
+                           (mousedown)="$event.preventDefault()" (click)="toggleMatch(node, match)"
+                           [title]="linked ? 'Remove from ' + node.label : 'Add to ' + node.label">
+                        <span class="mn-address">{{ match.addressText }}</span>
+                        <span class="mn-name">{{ match.name }}</span>
+                        <span class="mn-text">{{ match.text }}</span>
+                        @if (linked) { <small class="mn-tag">in menu</small> }
+                      </div>
+                    } @empty {
+                      <span class="hint mn-none">No object matches.</span>
+                    }
+                    @if (moreMatches()) {
+                      <span class="hint mn-none">More objects match; refine the search.</span>
+                    }
+                  </div>
+                }
+              </div>
+  
+              <div class="mn-scroll">
+                <table>
+                  <thead>
+                    <tr><th>Address</th><th>Name</th><th class="export-col" title="Exported into the firmware (meta.c / meta.h)">FW</th><th class="mn-actions"></th></tr>
+                  </thead>
+                  <tbody>
+                    @for (row of itemRows(); track $index; let i = $index) {
+                      <tr [class.dangling]="row.dangling" [class.drop-before]="dropItem?.index === i && !dropItem?.after"
+                          [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
+                          [class.mn-revealed]="revealedKey() === row.key"
+                          draggable="true" title="Drag to change the order"
+                          (dblclick)="edit(row)" (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
+                          (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
+                        <td><span class="mn-grip">⠿</span>{{ row.addressText }}</td>
+                        <td>
+                          @if (row.dangling) {
+                            <span class="mn-tag warn" title="This address is not in the user interface (any more)">dangling</span>
+                          } @else {
+                            {{ row.text || row.name }}@if (row.text && row.text !== row.name) {<small class="mn-tech">{{ row.name }}</small>}
+                          }
+                        </td>
+                        <td class="export-col">
+                          @if (!row.dangling) {
+                            @if (row.exportOff) {<span class="fw-none" title="Not exported into the firmware">━</span>}@else{<span class="fw-check" title="Exported into the firmware (meta.c / meta.h)">✔</span>}
+                          }
+                        </td>
+                        <td class="mn-actions">
+                          <button type="button" class="quiet" (click)="edit(row)" [disabled]="row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
+                          <button type="button" class="quiet" (click)="removeItem(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr class="mn-empty-row"><td colspan="4" class="hint">No objects in this menu. Use “Add object…” above.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -239,6 +270,7 @@
     @if (nodeMenu; as menu) {
       <div class="menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (contextmenu)="$event.preventDefault()">
         <button type="button" (click)="addSubmenu(menu.node)" [disabled]="!canAdd(menu.node)">Add submenu</button>
+        <button type="button" (click)="addLink(menu.node)" [disabled]="!canAdd(menu.node)">Add link</button>
         <button type="button" (click)="rename()">Rename</button>
         <button type="button" (click)="deleteMenu(menu.node)" [disabled]="menu.node.parentId == null">Delete</button>
       </div>

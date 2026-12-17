@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
-import { MENU_ROOT_ID, addMenuItems, addSubmenu, createMenuTree } from './menu';
+import { MENU_ROOT_ID, addMenuItems, addMenuLink, addSubmenu, createMenuTree } from './menu';
 import { writeMenuC } from './menu-c';
 
 /** User interface with two languages and a few texts, as the Localization tab creates it. */
@@ -101,6 +101,20 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.values = values_1,');
     expect(content).toContain('.value_count = 2,');
     expect(content).toContain('.type = UI_MENU_TYPE_BOOLEAN,');
+  });
+
+  it('warns that links cannot be exported yet', () => {
+    const menu = tree();
+    const link = addMenuLink(menu, MENU_ROOT_ID)!;
+    link.linkTargetId = menu.root.children[0].id;
+
+    const { warnings, content } = writeMenuC(metaDocument(), null, menu);
+    expect(warnings).toContainEqual(expect.stringContaining('1 link(s) cannot be exported yet'));
+    // the target is nowhere in the export: the display would show a menu without entries
+    expect(content).not.toContain('.target');
+
+    // a structure without links carries no such warning
+    expect(writeMenuC(metaDocument(), null, tree()).warnings).not.toContainEqual(expect.stringContaining('link(s)'));
   });
 
   it('writes whether a menu asks for the PIN', () => {

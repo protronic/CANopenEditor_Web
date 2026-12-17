@@ -3,6 +3,7 @@ import { createEmptyDocument, createEntry } from '../model/device';
 import {
   MENU_ROOT_ID,
   addMenuItems,
+  addMenuLink,
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
@@ -11,11 +12,16 @@ import {
   createMenuTree,
   findMenu,
   isDangling,
+  isLinkTargetMissing,
   isMenuEmpty,
+  isMenuLink,
+  menuChildToward,
   menuDropZone,
+  menuLinkTargets,
   menuNestingBlocked,
   menuNodes,
   menuProperties,
+  menuStickyRoot,
   moveMenu,
   moveMenuBeside,
   moveMenuItem,
@@ -23,6 +29,7 @@ import {
   readMenuProperties,
   removeMenu,
   removeMenuItem,
+  setLinkTargetId,
 } from './menu';
 
 function metaDocument() {
@@ -64,6 +71,119 @@ describe('menu structure', () => {
     const child = addSubmenu(tree, one.id)!;
     expect(canAddSubmenu(tree, child.id)).toBe(false);
     expect(addSubmenu(tree, child.id)).toBeNull();
+  });
+
+  it('adds a link that opens another menu instead of holding entries', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const link = addMenuLink(tree, one.id)!;
+    expect(isMenuLink(link)).toBe(true);
+    expect(link.linkTargetId).toBe('');
+    expect(link.label).toBe('Menu 1.1'); // labelled like a submenu
+
+    // the target is one of the existing menus; another link holds nothing, so it is no choice
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    addMenuLink(tree, two.id);
+    expect(menuLinkTargets(tree, link).map((node) => node.id)).toEqual([MENU_ROOT_ID, one.id, two.id]);
+
+    // nothing goes into a link: no submenu, no link, no linked object, no dragged menu
+    expect(canAddSubmenu(tree, link.id)).toBe(false);
+    expect(addSubmenu(tree, link.id)).toBeNull();
+    expect(addMenuLink(tree, link.id)).toBeNull();
+    expect(addMenuItems(link, [{ index: 0x2000, sub: 0 }])).toBe(0);
+    expect(link.items).toEqual([]);
+    expect(canMoveMenu(tree, two.id, link.id)).toBe(false);
+    // the link itself stays a menu of the tree: it is sorted and moved like one
+    expect(canMoveMenuBeside(tree, link.id, two.id)).toBe(true);
+    expect(canMoveMenu(tree, link.id, two.id)).toBe(true);
+
+    // a link without a target opens nothing, and one whose target is gone opens nothing as well
+    expect(isLinkTargetMissing(tree, link)).toBe(true);
+    link.linkTargetId = two.id;
+    expect(isLinkTargetMissing(tree, link)).toBe(false);
+    removeMenu(tree, two.id);
+    expect(isLinkTargetMissing(tree, link)).toBe(true);
+  });
+
+  it('takes the labels of the target over when a link is pointed at a menu', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    const link = addMenuLink(tree, one.id)!;
+    two.labels = { de: 'Sollwerte', en: 'Setpoints' };
+
+    expect(setLinkTargetId(tree, link, two.id)).toBe(true);
+    expect(link.linkTargetId).toBe(two.id);
+    expect(link.labels).toEqual({ de: 'Sollwerte', en: 'Setpoints' });
+    // the target keeps its own labels, and the link holds a copy
+    link.labels.de = 'Anders';
+    expect(two.labels.de).toBe('Sollwerte');
+
+    // another target replaces the name; no target clears it, so the technical label shows again
+    const three = addSubmenu(tree, MENU_ROOT_ID)!;
+    three.labels = { de: 'Antrieb' };
+    setLinkTargetId(tree, link, three.id);
+    expect(link.labels).toEqual({ de: 'Antrieb' });
+    setLinkTargetId(tree, link, '');
+    expect(link.linkTargetId).toBe('');
+    expect(link.labels).toEqual({});
+
+    // a menu that is no link cannot be pointed at anything
+    expect(setLinkTargetId(tree, one, two.id)).toBe(false);
+    expect(one.linkTargetId).toBeNull();
+  });
+
+  it('stores the target of a link and reads it back', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;
+    const link = addMenuLink(tree, one.id)!;
+    link.linkTargetId = two.id;
+
+    const properties = menuProperties(tree, meta);
+    expect(properties.find(([name]) => name === `CO_menu:${link.id}`)![1]).toContain(`"link":"${two.id}"`);
+    // a menu keeps no link, so its property stays as it was
+    expect(properties.find(([name]) => name === `CO_menu:${one.id}`)![1]).not.toContain('"link"');
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(findMenu(read, link.id)!.linkTargetId).toBe(two.id);
+    expect(findMenu(read, one.id)!.linkTargetId).toBeNull();
+
+    // a link that was not given a target stays a link; a file that lists entries for one keeps none
+    const inconsistent = readMenuProperties([
+      ['CO_menu:1', '{"parentId":"0","label":"Menu 1","items":[],"link":""}'],
+      ['CO_menu:2', '{"parentId":"0","label":"Menu 2","items":["0x2000"],"link":"0"}'],
+    ], meta)!;
+    expect(findMenu(inconsistent, '1')!.linkTargetId).toBe('');
+    const withEntries = findMenu(inconsistent, '2')!;
+    expect(withEntries.linkTargetId).toBe('0');
+    expect(withEntries.items).toEqual([]);
+  });
+
+  it('starts a jump through a link at the highest sticky menu above the target', () => {
+    const tree = createMenuTree();
+    const one = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 1
+    const child = addSubmenu(tree, one.id)!;       // Menu 1.1
+    const leaf = addSubmenu(tree, child.id)!;      // Menu 1.1.1
+    const two = addSubmenu(tree, MENU_ROOT_ID)!;   // Menu 2
+    void two;
+
+    // no sticky menu above the target: the target itself is where the panes start
+    expect(menuStickyRoot(tree, leaf.id)!.id).toBe(leaf.id);
+    // a sticky parent keeps its entries shown, and the highest one wins
+    child.sticky = true;
+    expect(menuStickyRoot(tree, leaf.id)!.id).toBe(child.id);
+    one.sticky = true;
+    expect(menuStickyRoot(tree, leaf.id)!.id).toBe(one.id);
+
+    // the way down to the target: each pane takes the child the path starts with
+    expect(menuChildToward(tree, one.id, leaf.id)!.id).toBe(child.id);
+    expect(menuChildToward(tree, child.id, leaf.id)!.id).toBe(leaf.id);
+    // nothing to do when the pane already shows the target, or when it is not below it
+    expect(menuChildToward(tree, one.id, one.id)).toBeNull();
+    expect(menuChildToward(tree, two.id, leaf.id)).toBeNull();
+    expect(menuStickyRoot(tree, 'nonsense')).toBeNull();
   });
 
   it('moves a menu with its submenus and assigns the labels anew', () => {
@@ -137,6 +257,9 @@ describe('menu structure', () => {
     // with one level more the same move fits
     tree.maxDepth = 4;
     expect(menuNestingBlocked(tree, one.id, child.id)).toBeNull();
+    // a link holds nothing, so no menu fits into it
+    const link = addMenuLink(tree, MENU_ROOT_ID)!;
+    expect(menuNestingBlocked(tree, one.id, link.id)).toBe('link');
   });
 
   it('puts a menu in front of or behind another one and numbers the labels anew', () => {

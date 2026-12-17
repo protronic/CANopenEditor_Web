@@ -27,11 +27,15 @@ import {
   MenuOrientation,
   MenuTree,
   addMenuItems,
+  addMenuLink,
   addSubmenu,
   anchorFor,
   canAddSubmenu,
   canMoveMenu,
   canMoveMenuBeside,
+  isLinkTargetMissing,
+  isMenuLink,
+  menuLinkTargets,
   menuDropBand,
   menuDropZone,
   createMenuTree,
@@ -44,6 +48,7 @@ import {
   moveMenuBeside,
   moveMenuItem,
   removeMenu,
+  setLinkTargetId,
   removeMenuItem,
 } from '../xdd/menu';
 import {
@@ -287,6 +292,59 @@ export class MenuEditorComponent {
     this.rename();
   }
 
+  /** Adds a link to the menu: an entry that opens another menu, without entries or submenus of its own. */
+  addLink(parent: MenuNode): void {
+    const node = addMenuLink(this.tree(), parent.id);
+    if (!node) {
+      return;
+    }
+    this.collapsed.delete(parent.id);
+    this.selectedId = node.id;
+    this.touch();
+    // the target has to be chosen, so the field that does it is focused right away
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLSelectElement>('.mn-target select')?.focus());
+  }
+
+  /** True if the node opens another menu instead of holding entries. */
+  isLink(node: MenuNode): boolean {
+    return isMenuLink(node);
+  }
+
+  /** The menus a link of the node can point to. */
+  linkTargets(node: MenuNode): MenuNode[] {
+    return menuLinkTargets(this.tree(), node);
+  }
+
+  /** True if the target of a link is gone (or was never chosen), so nothing is behind the entry. */
+  linkTargetMissing(node: MenuNode): boolean {
+    return isLinkTargetMissing(this.tree(), node);
+  }
+
+  /** Sets the menu a link opens and takes its labels over, so the entry carries the name of the target. */
+  setLinkTarget(node: MenuNode, id: string): void {
+    if (setLinkTargetId(this.tree(), node, id)) {
+      this.touch();
+    }
+  }
+
+  /** Technical label of the menu a link opens, for the tree; '' while none is chosen or it is gone. */
+  linkTargetLabel(node: MenuNode): string {
+    return (node.linkTargetId ? findMenu(this.tree(), node.linkTargetId) : null)?.label ?? '';
+  }
+
+  /** Text of a menu as the display shows it: its label in the shown language, else the technical one. */
+  menuText(node: MenuNode): string {
+    const language = this.shownLanguage();
+    const fallback = this.fallback();
+    return node.labels[language] || node.labels[fallback] || node.label;
+  }
+
+  /** One line of the target list: the name of the menu, and the technical label where it says more. */
+  targetOption(target: MenuNode): string {
+    const text = this.menuText(target);
+    return text === target.label ? target.label : `${text} (${target.label})`;
+  }
+
   /** The labels are edited in place: focuses the first label field of the selected menu. */
   rename(): void {
     setTimeout(() => {
@@ -300,16 +358,24 @@ export class MenuEditorComponent {
     if (node.parentId == null) {
       return;
     }
+    const tree = this.tree();
     const below = menuNodes({ root: node, maxDepth: 0 });
     const links = below.reduce((sum, entry) => sum + entry.node.items.length, 0);
-    if (below.length > 1 || links > 0) {
-      const what = [below.length > 1 ? `${below.length - 1} submenu(s)` : '', links ? `${links} linked object(s)` : ''].filter((part) => part).join(' and ');
+    // links of other menus that point into what is deleted: they keep pointing at nothing afterwards
+    const lost = menuNodes(tree).filter((entry) => entry.node.linkTargetId != null
+      && below.some((gone) => gone.node.id === entry.node.linkTargetId)).length;
+    if (below.length > 1 || links > 0 || lost > 0) {
+      const what = [
+        below.length > 1 ? `${below.length - 1} submenu(s)` : '',
+        links ? `${links} linked object(s)` : '',
+        lost ? `${lost} link(s) to it` : '',
+      ].filter((part) => part).join(' and ');
       if (!(await this.dialogs.confirm(`Delete "${node.label}" with ${what}? The objects stay in the user interface.`, 'Delete menu'))) {
         return;
       }
     }
     const parentId = node.parentId;
-    if (removeMenu(this.tree(), node.id)) {
+    if (removeMenu(tree, node.id)) {
       if (below.some((entry) => entry.node.id === this.selectedId)) {
         this.selectedId = parentId;
       }
@@ -626,6 +692,8 @@ export class MenuEditorComponent {
     switch (menuNestingBlocked(tree, id, target.id)) {
       case 'self':
         return `"${dragged.label}" cannot go below one of its own submenus.`;
+      case 'link':
+        return `"${dragged.label}" cannot go into "${target.label}": a link opens a menu and holds no entries.`;
       case 'depth':
         return `Max. depth is ${tree.maxDepth}, so "${dragged.label}" with its submenus does not fit below "${target.label}".`;
       default:

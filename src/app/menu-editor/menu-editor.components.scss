@@ -50,6 +50,8 @@
     .mn-lang input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; padding: 0.25rem 0.45rem; font-size: 0.86rem; outline: none; }
     .mn-lang ::placeholder { color: #a9a294; font-style: italic; }
     .mn-picker { position: relative; display: flex; gap: 0.4rem; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--line); background: #f7f4ee; }
+    /* a link has no entries of its own: the menu it opens takes the place of the object list */
+    .mn-target { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--line); background: #f7f4ee; }
     .mn-search { flex: 1; min-width: 0; width: auto; font-size: 0.82rem; padding: 0.25rem 0.45rem; }
     .mn-matches { position: absolute; left: 0.7rem; right: 0.7rem; top: 100%; margin-top: -0.3rem; z-index: 5; max-height: 18rem; overflow: auto; display: flex; flex-direction: column; background: white; border: 1px solid #c8c2b6; border-radius: 4px; box-shadow: 0 6px 18px rgb(28 36 34 / 18%); }
     .mn-match { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; cursor: pointer; border-bottom: 1px solid #ece6db; }

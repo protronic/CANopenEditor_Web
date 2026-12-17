@@ -55,6 +55,17 @@ CANopenEditor, where it is called meta project).
   and while the pointer rests on the middle of such a row a tooltip below the row tells why — a menu that
   brings its own submenus needs one level below the target, so it does not fit below a menu that already
   sits on the deepest level.
+- *Add link* in the context menu of a menu (and next to *Add submenu* in the toolbar) adds an entry that
+  opens another menu. A link has the settings of a submenu — labels, order, colors, PIN — but neither
+  entries nor submenus of its own, and no menu can be moved into it. Its *Target menu* is chosen in the
+  detail pane from the menus of the tree; only menus that hold entries are offered, because a link has
+  nothing another entry could open. The list shows each menu with its label, and the choice takes that
+  label over, so the entry carries the name of the menu it opens. The tree shows the target next to the
+  label and marks a link without one, and the preview opens the target on a click — with the sticky menus
+  above it, as if it had been entered one level at a time, so a shortcut never shows less than the way
+  through the menus. The target is stored as `"link"` in the `CO_menu:<id>` property of the user interface
+  file. The display firmware has no field for it yet, so *Export C* reports every link as a point that
+  needs attention and writes it as a menu without entries.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the

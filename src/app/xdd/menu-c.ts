@@ -44,6 +44,7 @@ import {
   MenuDefaults,
   MenuNode,
   MenuTree,
+  isMenuLink,
   menuNodes,
 } from './menu';
 import {
@@ -265,6 +266,12 @@ export function writeMenuC(
   }
   if (languagesOf(meta).length > MENU_C_LANGUAGE_SLOTS) {
     notes.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
+  }
+  // a link is only an entry in the editor so far: the display firmware has no field for its target yet,
+  // and an exported link would appear there as a menu without entries
+  const linkNodes = nodes.map((entry) => entry.node).filter((node) => isMenuLink(node));
+  if (linkNodes.length) {
+    warnings.push(`${linkNodes.length} link(s) cannot be exported yet: the display firmware has no target for them, so they appear as menus without entries. Export again once the display supports links.`);
   }
 
   const out: string[] = [];

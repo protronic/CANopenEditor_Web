@@ -274,6 +274,13 @@ export interface MenuNode {
    * not know the name shows the menu with its general renderer, as the preview does.
    */
   uiTemplate: string;
+  /**
+   * Id of the menu this node links to; null for a menu that holds its own entries. A link is an entry that
+   * opens another menu of the tree: it has the properties of a submenu, but neither submenus nor objects of
+   * its own — and a menu that is a link cannot become the parent of anything. '' is a link whose target was
+   * not chosen yet, so nothing is behind it.
+   */
+  linkTargetId: string | null;
 }
 
 export interface MenuTree {
@@ -289,7 +296,7 @@ export function createMenuTree(): MenuTree {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
       orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, requirePin: false,
       alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE, colors: {},
-      uiTemplate: '',
+      uiTemplate: '', linkTargetId: null,
     },
     maxDepth: DEFAULT_MENU_DEPTH,
   };
@@ -335,9 +342,79 @@ function menuHeight(node: MenuNode): number {
   return node.children.reduce((height, child) => Math.max(height, menuHeight(child) + 1), 0);
 }
 
+/** True if the node is an entry that opens another menu instead of holding entries of its own. */
+export function isMenuLink(node: MenuNode): boolean {
+  return node.linkTargetId != null;
+}
+
+/**
+ * The menus a link of this node can point to: every menu of the tree, the main menu included, except the
+ * link itself and except other links — a link has no entries that another entry could open.
+ */
+export function menuLinkTargets(tree: MenuTree, node: MenuNode): MenuNode[] {
+  return menuNodes(tree)
+    .map((entry) => entry.node)
+    .filter((target) => target !== node && !isMenuLink(target));
+}
+
+/** True if a link points to a menu that is not in the tree (any more), or if no target was chosen yet. */
+export function isLinkTargetMissing(tree: MenuTree, node: MenuNode): boolean {
+  return node.linkTargetId != null && !findMenu(tree, node.linkTargetId);
+}
+
+/**
+ * Points a link at a menu and takes the labels of that menu over: the entry of the display appears with the
+ * name of the menu it opens. A menu that is no link is left alone, and '' clears the target and the labels
+ * together, so the entry falls back to the technical label again.
+ */
+export function setLinkTargetId(tree: MenuTree, node: MenuNode, targetId: string): boolean {
+  if (node.linkTargetId == null) {
+    return false; // only a link can be pointed at a menu
+  }
+  node.linkTargetId = targetId;
+  const target = targetId ? findMenu(tree, targetId) : null;
+  node.labels = target ? { ...target.labels } : {};
+  return true;
+}
+
+/** True if a menu can take submenus and links: the depth allows it and the menu is no link itself. */
 export function canAddSubmenu(tree: MenuTree, parentId: string): boolean {
+  const node = findMenu(tree, parentId);
   const depth = menuDepth(tree, parentId);
-  return depth >= 0 && depth < tree.maxDepth;
+  return !!node && !isMenuLink(node) && depth >= 0 && depth < tree.maxDepth;
+}
+
+/**
+ * The menu a jump to another menu has to start at, so that menu appears as it does when it is entered one
+ * level at a time: the highest sticky menu above it, which keeps its entries next to the nested content, or
+ * the menu itself when none above it is sticky. A cut through the tree — a link — uses this, so it shows no
+ * more and no less than the way through the menus.
+ */
+export function menuStickyRoot(tree: MenuTree, id: string): MenuNode | null {
+  const node = findMenu(tree, id);
+  if (!node) {
+    return null;
+  }
+  let root = node;
+  for (let parent = node.parentId != null ? findMenu(tree, node.parentId) : null;
+       parent; parent = parent.parentId != null ? findMenu(tree, parent.parentId) : null) {
+    if (parent.sticky) {
+      root = parent;
+    }
+  }
+  return root;
+}
+
+/**
+ * The submenu of a menu that lies on the way down to another one: the child the path to it starts with, or
+ * null when that menu is not below the given one. A pane takes this step to reach a menu a link opened.
+ */
+export function menuChildToward(tree: MenuTree, fromId: string, focusId: string): MenuNode | null {
+  let step = findMenu(tree, focusId);
+  while (step && step.parentId !== fromId) {
+    step = step.parentId != null ? findMenu(tree, step.parentId) : null;
+  }
+  return step;
 }
 
 /** Technical label of the next submenu: parent label + "." + (highest number among the submenus + 1). */
@@ -349,14 +426,10 @@ function nextLabel(parent: MenuNode): string {
   return parent.parentId == null ? `Menu ${max + 1}` : `${parent.label}.${max + 1}`;
 }
 
-/** Adds a submenu at the end of a menu; null if the menu does not exist or the maximum depth is reached. */
-export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
-  const parent = findMenu(tree, parentId);
-  if (!parent || !canAddSubmenu(tree, parentId)) {
-    return null;
-  }
+/** A menu of the tree with the defaults of a new one; null arguments give the values of a fresh menu. */
+function createNode(tree: MenuTree, parent: MenuNode, parentId: string, linkTargetId: string | null): MenuNode {
   const ids = menuNodes(tree).map((entry) => Number(entry.node.id)).filter((id) => Number.isInteger(id));
-  const node: MenuNode = {
+  return {
     id: String(Math.max(0, ...ids) + 1),
     parentId,
     label: nextLabel(parent),
@@ -372,7 +445,31 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     vspace: DEFAULT_MENU_VSPACE,
     colors: {},
     uiTemplate: '',
+    linkTargetId,
   };
+}
+
+/** Adds a submenu at the end of a menu; null if the menu does not exist, is a link, or the depth is reached. */
+export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
+  const parent = findMenu(tree, parentId);
+  if (!parent || !canAddSubmenu(tree, parentId)) {
+    return null;
+  }
+  const node = createNode(tree, parent, parentId, null);
+  parent.children.push(node);
+  return node;
+}
+
+/**
+ * Adds a link at the end of a menu: an entry that opens another menu, with the properties of a submenu but
+ * without entries of its own. Its target is chosen afterwards — '' until then, so nothing is behind it.
+ */
+export function addMenuLink(tree: MenuTree, parentId: string): MenuNode | null {
+  const parent = findMenu(tree, parentId);
+  if (!parent || !canAddSubmenu(tree, parentId)) {
+    return null;
+  }
+  const node = createNode(tree, parent, parentId, '');
   parent.children.push(node);
   return node;
 }
@@ -422,11 +519,12 @@ export function menuDropZone(y: number, height: number, beside: boolean, into: b
 }
 
 /**
- * Why a dragged menu cannot become a submenu of the target, or null when it can: a menu cannot go into
- * itself or into one of its own submenus, and the submenus it brings with it have to fit into the
- * maximum depth. The caller tells the user, so a drop that only sorts instead of nesting is no mystery.
+ * Why a dragged menu cannot become a submenu of the target, or null when it can: a link holds nothing, a
+ * menu cannot go into itself or into one of its own submenus, and the submenus it brings with it have to fit
+ * into the maximum depth. The caller tells the user, so a drop that only sorts instead of nesting is no
+ * mystery.
  */
-export function menuNestingBlocked(tree: MenuTree, id: string, targetId: string): 'self' | 'depth' | null {
+export function menuNestingBlocked(tree: MenuTree, id: string, targetId: string): 'self' | 'depth' | 'link' | null {
   const node = findMenu(tree, id);
   const target = findMenu(tree, targetId);
   if (!node || !target || node.parentId == null) {
@@ -438,6 +536,9 @@ export function menuNestingBlocked(tree: MenuTree, id: string, targetId: string)
   if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
     return 'self';
   }
+  if (isMenuLink(target)) {
+    return 'link';
+  }
   return menuDepth(tree, targetId) + 1 + menuHeight(node) <= tree.maxDepth ? null : 'depth';
 }
 
@@ -446,6 +547,10 @@ export function canMoveMenu(tree: MenuTree, id: string, targetId: string): boole
   const node = findMenu(tree, id);
   const target = findMenu(tree, targetId);
   if (!node || !target || node.parentId == null || node.parentId === targetId) {
+    return false;
+  }
+  // a link holds nothing, so it cannot take a menu
+  if (isMenuLink(target)) {
     return false;
   }
   if (menuNodes({ root: node, maxDepth: tree.maxDepth }).some((entry) => entry.node === target)) {
@@ -519,6 +624,9 @@ export function relabelTree(tree: MenuTree): void {
 
 /** Links entries at the end of a menu; entries already linked in this menu are skipped. Returns the number added. */
 export function addMenuItems(node: MenuNode, addresses: MetaAddress[]): number {
+  if (isMenuLink(node)) {
+    return 0; // a link has no entries of its own, it only opens another menu
+  }
   let added = 0;
   for (const address of addresses) {
     if (!node.items.some((item) => sameAddress(item, address))) {
@@ -595,6 +703,8 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       colors: storedMenuColors(node.colors),
       /* only written when set, so files without a template stay as they are */
       uiTemplate: node.uiTemplate || undefined,
+      /* only a link has a target; a link without one keeps the empty string, so it stays a link */
+      link: node.linkTargetId ?? undefined,
     };
     properties.push([MENU_PROPERTY_PREFIX + node.id, JSON.stringify(value)]);
     for (const language of Object.keys(node.labels).sort()) {
@@ -627,7 +737,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown; uiTemplate?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown; uiTemplate?: unknown; link?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -637,7 +747,9 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     found = true;
-    const items = (Array.isArray(data.items) ? data.items : [])
+    /* a link opens another menu and holds nothing of its own, so stored entries of one are left out */
+    const linkTargetId = typeof data.link === 'string' ? data.link : null;
+    const items = linkTargetId != null ? [] : (Array.isArray(data.items) ? data.items : [])
       .map((item) => (typeof item === 'string' ? parseMetaAddress(item) : null))
       .filter((item): item is MetaAddress => item != null)
       .map((item) => itemAddress(meta, item));
@@ -678,6 +790,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       vspace,
       colors,
       uiTemplate,
+      linkTargetId,
     });
   }
   if (!found) {
