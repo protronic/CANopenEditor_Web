@@ -225,6 +225,68 @@ describe('menu structure', () => {
     expect(readRoot.root.requirePin).toBe(false);
   });
 
+  it('stores the UI template of a menu and reads it back, also at the main menu', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    expect(tree.root.uiTemplate).toBe('');
+
+    // a main menu that only names a template is not empty
+    tree.root.uiTemplate = 'overview';
+    expect(isMenuEmpty(tree)).toBe(false);
+    tree.root.uiTemplate = '';
+    expect(isMenuEmpty(tree)).toBe(true);
+
+    const tile = addSubmenu(tree, MENU_ROOT_ID)!;
+    const plain = addSubmenu(tree, MENU_ROOT_ID)!;
+    expect(tile.uiTemplate).toBe('');
+
+    // without a name the JSON is what it was before the field existed
+    const before = menuProperties(tree, meta);
+    expect(before.find(([name]) => name === `CO_menu:${plain.id}`)![1]).toBe(
+      '{"parentId":"0","label":"Menu 2","items":[],"orientation":"vertical","anchor":"left","sticky":false,"alignment":"start","hspace":0,"vspace":0}',
+    );
+    expect(before.some(([, value]) => value.includes('uiTemplate'))).toBe(false);
+
+    tree.root.uiTemplate = 'overview';
+    tile.uiTemplate = 'tile';
+    const properties = menuProperties(tree, meta);
+    expect(JSON.parse(properties.find(([name]) => name === 'CO_menu:0')![1]).uiTemplate).toBe('overview');
+    expect(JSON.parse(properties.find(([name]) => name === `CO_menu:${tile.id}`)![1]).uiTemplate).toBe('tile');
+    // the menu without a name is written exactly as before
+    expect(properties.find(([name]) => name === `CO_menu:${plain.id}`))
+      .toEqual(before.find(([name]) => name === `CO_menu:${plain.id}`));
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(read.root.uiTemplate).toBe('overview');
+    expect(findMenu(read, tile.id)!.uiTemplate).toBe('tile');
+    expect(findMenu(read, plain.id)!.uiTemplate).toBe('');
+    expect(menuProperties(read, meta)).toEqual(properties);
+  });
+
+  it('reads a missing or invalid UI template as none', () => {
+    const meta = metaDocument();
+    const read = (rootTemplate: string, template: string) => readMenuProperties([
+      ['CO_menu:0', `{"parentId":null,"label":"Mainmenu","items":[]${rootTemplate}}`],
+      ['CO_menu:1', `{"parentId":"0","label":"Menu 1","items":[]${template}}`],
+    ], meta)!;
+
+    // files written before the field existed
+    const old = read('', '');
+    expect(old.root.uiTemplate).toBe('');
+    expect(findMenu(old, '1')!.uiTemplate).toBe('');
+
+    // 1 to 31 characters of A-Z, a-z, 0-9 and _; the name is trimmed
+    const valid = read(',"uiTemplate":" Tile_2 "', `,"uiTemplate":"${'a'.repeat(31)}"`);
+    expect(valid.root.uiTemplate).toBe('Tile_2');
+    expect(findMenu(valid, '1')!.uiTemplate).toBe('a'.repeat(31));
+
+    for (const invalid of ['"til e"', '"tile-2"', '"Übersicht"', '""', '"   "', `"${'a'.repeat(32)}"`, '5', 'true', 'null', '["tile"]']) {
+      const tree = read(`,"uiTemplate":${invalid}`, `,"uiTemplate":${invalid}`);
+      expect(tree.root.uiTemplate).toBe('');
+      expect(findMenu(tree, '1')!.uiTemplate).toBe('');
+    }
+  });
+
   it('stores the colors of a menu and reads them back, invalid ones left out', () => {
     const meta = metaDocument();
     const tree = createMenuTree();

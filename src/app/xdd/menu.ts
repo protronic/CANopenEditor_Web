@@ -45,6 +45,20 @@ function readSpace(value: unknown, fallback: number): number {
   return Number.isInteger(size) && size >= 0 && size <= 100 ? size : fallback;
 }
 
+/** Longest name of a UI template; the display firmware registers its templates under such a name. */
+export const MENU_UI_TEMPLATE_MAX_LENGTH = 31;
+
+/** True if the text names a UI template: 1 to 31 characters of A-Z, a-z, 0-9 and "_". */
+export function isValidUiTemplate(name: string): boolean {
+  return name.length <= MENU_UI_TEMPLATE_MAX_LENGTH && /^[A-Za-z0-9_]+$/.test(name);
+}
+
+/** Name of the UI template read from a stored value, trimmed; an invalid value counts as none (''). */
+function readUiTemplate(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return isValidUiTemplate(name) ? name : '';
+}
+
 /** Alignment read from a stored value; invalid values fall back to the default. */
 function readAlignment(value: unknown): MenuAlignment {
   return value === 'end' || value === 'center' || value === 'fit' ? value : DEFAULT_MENU_ALIGNMENT;
@@ -230,6 +244,11 @@ export interface MenuNode {
   vspace: number;
   /** Colors of this menu on the display; roles that are not set follow the palette of the preview. */
   colors: MenuColors;
+  /**
+   * Name of the UI template the display firmware shows this menu with; '' for none. A display that does
+   * not know the name shows the menu with its general renderer, as the preview does.
+   */
+  uiTemplate: string;
 }
 
 export interface MenuTree {
@@ -245,6 +264,7 @@ export function createMenuTree(): MenuTree {
       id: MENU_ROOT_ID, parentId: null, label: MENU_ROOT_LABEL, labels: {}, children: [], items: [],
       orientation: DEFAULT_MENU_ORIENTATION, anchor: DEFAULT_MENU_ANCHOR, sticky: false, requirePin: false,
       alignment: DEFAULT_MENU_ALIGNMENT, hspace: DEFAULT_MENU_HSPACE, vspace: DEFAULT_MENU_VSPACE, colors: {},
+      uiTemplate: '',
     },
     maxDepth: DEFAULT_MENU_DEPTH,
   };
@@ -259,6 +279,7 @@ export function isMenuEmpty(tree: MenuTree): boolean {
     && root.alignment === DEFAULT_MENU_ALIGNMENT
     && root.hspace === DEFAULT_MENU_HSPACE && root.vspace === DEFAULT_MENU_VSPACE
     && Object.keys(root.colors).length === 0
+    && !root.uiTemplate
     && tree.maxDepth === DEFAULT_MENU_DEPTH;
 }
 
@@ -325,6 +346,7 @@ export function addSubmenu(tree: MenuTree, parentId: string): MenuNode | null {
     hspace: DEFAULT_MENU_HSPACE,
     vspace: DEFAULT_MENU_VSPACE,
     colors: {},
+    uiTemplate: '',
   };
   parent.children.push(node);
   return node;
@@ -472,7 +494,7 @@ function itemAddress(meta: DeviceDocument, address: MetaAddress): MetaAddress {
 
 /**
  * The menu structure as properties (name, value) of the user interface file:
- * "CO_menu:<id>" holds a menu as JSON (parentId, label, items as UI addresses), the order of the properties is
+ * "CO_menu:<id>" holds a menu as JSON (parentId, label, items as UI addresses, uiTemplate if set), the order of the properties is
  * the order of the submenus; "CO_menuLabel:<id>:<language>" holds a display label.
  */
 export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument): [string, string][] {
@@ -493,6 +515,8 @@ export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument)
       hspace: node.hspace,
       vspace: node.vspace,
       colors: storedMenuColors(node.colors),
+      /* only written when set, so files without a template stay as they are */
+      uiTemplate: node.uiTemplate || undefined,
     };
     properties.push([MENU_PROPERTY_PREFIX + node.id, JSON.stringify(value)]);
     for (const language of Object.keys(node.labels).sort()) {
@@ -525,7 +549,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       continue;
     }
     const id = name.slice(MENU_PROPERTY_PREFIX.length);
-    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown };
+    let data: { parentId?: unknown; label?: unknown; items?: unknown; orientation?: unknown; anchor?: unknown; sticky?: unknown; requirePin?: unknown; alignment?: unknown; hspace?: unknown; vspace?: unknown; colors?: unknown; uiTemplate?: unknown };
     try {
       data = JSON.parse(value) ?? {};
     } catch {
@@ -545,6 +569,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
     const hspace = readSpace(data.hspace, DEFAULT_MENU_HSPACE);
     const vspace = readSpace(data.vspace, DEFAULT_MENU_VSPACE);
     const colors = readMenuColors(data.colors);
+    const uiTemplate = readUiTemplate(data.uiTemplate);
     if (id === MENU_ROOT_ID) {
       tree.root.items = items;
       tree.root.orientation = orientation;
@@ -556,6 +581,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       tree.root.hspace = hspace;
       tree.root.vspace = vspace;
       tree.root.colors = colors;
+      tree.root.uiTemplate = uiTemplate;
       continue;
     }
     nodes.set(id, {
@@ -573,6 +599,7 @@ export function readMenuProperties(properties: [string, string][], meta: DeviceD
       hspace,
       vspace,
       colors,
+      uiTemplate,
     });
   }
   if (!found) {

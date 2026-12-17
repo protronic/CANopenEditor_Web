@@ -52,12 +52,20 @@ CANopenEditor, where it is called meta project).
   cannot be marked, and a mark in the file is dropped on load. *Export C* writes the mark as
   `.require_pin` of the menu, and the display then keeps the row of such a menu hidden while its lock is
   closed.
+- Every menu, the main menu included, has the field *UI Template* in the *Menu Structure* tab: the name
+  (1 to 31 characters of `A-Z`, `a-z`, `0-9`, `_`) of a fixed layout the display firmware shows this menu
+  with instead of the generated list. It is stored in the `CO_menu:<id>` property (`"uiTemplate":"tile"`)
+  and left out when it is empty. The editor does not know the templates; the preview keeps showing the
+  generated list, which is also what a display without this template shows, and marks the menu with the name.
 - *Export C* in the toolbar of the *Menu Structure* tab writes `ui_menu_data.c` for a display firmware
   instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings, the mark for the
   PIN) and the texts
   of the linked entries (labels per language, unit, multiplier, value texts, data type).
   The tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
   reads the values from its own object dictionary. The export is self-contained; meta.c is not needed.
+  A menu with a *UI Template* gets the line `.ui_template = "<name>",` after its `.name`
+  (`const char * ui_template;` in `ui_menu_node_t`, `NULL` means no template); the line is left out for
+  a menu without a name, so such an export is unchanged.
 - The entry view shows a preview in the selected language (with fallback), marks missing translations
   and too long texts, and offers the fallback text as a start (`= de`). `Alt+↓` / `Alt+↑` move to the
   next or previous entry while the cursor stays in the same field, which is quick for translating.

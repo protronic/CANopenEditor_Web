@@ -34,6 +34,7 @@ import {
   canMoveMenuBeside,
   createMenuTree,
   findMenu,
+  isValidUiTemplate,
   menuNodes,
   moveMenu,
   moveMenuBeside,
@@ -362,6 +363,25 @@ export class MenuEditorComponent {
       node.vspace = Math.min(100, Math.max(0, spacing));
       this.touch();
     }
+  }
+
+  /**
+   * Sets the name of the UI template of a menu: trimmed, '' for none. An invalid name is not taken
+   * over; the field keeps showing it, marked as invalid, until it is corrected.
+   */
+  setUiTemplate(node: MenuNode, value: string | null): void {
+    const name = (value ?? '').trim();
+    if ((name && !isValidUiTemplate(name)) || name === node.uiTemplate) {
+      return;
+    }
+    node.uiTemplate = name;
+    this.touch();
+  }
+
+  /** True if the text typed into the UI Template field is not a valid name (and not empty). */
+  uiTemplateInvalid(value: string | null): boolean {
+    const name = (value ?? '').trim();
+    return !!name && !isValidUiTemplate(name);
   }
 
   /** Opens the preview window, or closes it when it is already open. */

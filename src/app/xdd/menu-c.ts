@@ -20,6 +20,12 @@
  * Whether a menu asks for the PIN (Require PIN to display) is part of the tables too: the display then
  * keeps the row of that menu hidden until its lock was opened.
  *
+ * A menu that names a UI template gets .ui_template = "<name>": the display then shows it with the
+ * template its firmware registered under that name, and with its general renderer if it knows none.
+ * The field in ui_menu_node_t of ui_menu.h is `const char * ui_template;`, NULL means no template.
+ * The line is left out for a menu without a name, so such an export also compiles with a ui_menu.h
+ * that does not have the field yet.
+ *
  * The colours of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and
  * the defaults of the user interface. A role that is 0 is not set, so the display follows its own
  * palette for it, exactly as the preview does.
@@ -342,6 +348,9 @@ export function writeMenuC(
     const linked = itemLists[position];
     out.push(`    { /* ${node.label} */`);
     out.push(`      .name = ${cString(node.label)},`);
+    if (node.uiTemplate) {
+      out.push(`      .ui_template = ${cString(node.uiTemplate)},`);
+    }
     out.push(`      .labels = ${languageRow(languages.map((language) => node.labels[language] ?? ''))},`);
     out.push(`      .orientation = ${node.orientation === 'horizontal' ? 'UI_MENU_HORIZONTAL' : 'UI_MENU_VERTICAL'},`);
     out.push(`      .anchor = ${anchorConstant(node.anchor)},`);

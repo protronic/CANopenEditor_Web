@@ -96,6 +96,12 @@
           }
         }
       </div>
-      <div class="pv-status">{{ status() }}</div>
+      <div class="pv-status">
+        <span class="pv-status-text">{{ status() }}</span>
+        <!-- the shown menu names a UI template: a display that knows it shows the template instead of this list -->
+        @if (uiTemplate() && !pinShown()) {
+          <span class="pv-template" title="A display that knows this UI template shows it instead of the generated menu">UI template: {{ uiTemplate() }}</span>
+        }
+      </div>
     </div>
   

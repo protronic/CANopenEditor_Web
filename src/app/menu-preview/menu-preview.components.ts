@@ -171,9 +171,19 @@ export class MenuPreviewComponent {
     }
     if (row.kind === 'menu' && row.node) {
       const count = menuNodes({ root: row.node, maxDepth: 0 }).length - 1;
-      return `${row.name} — submenu with ${count} entr${count === 1 ? 'y' : 'ies'}`;
+      const template = row.node.uiTemplate ? `, UI template "${row.node.uiTemplate}"` : '';
+      return `${row.name} — submenu with ${count} entr${count === 1 ? 'y' : 'ies'}${template}`;
     }
     return row.dangling ? `${row.addressText} — no entry in the user interface (any more)` : `${row.addressText} — ${row.name}`;
+  });
+
+  /**
+   * Name of the UI template of the shown menu, '' for none. The preview keeps showing the generated
+   * list — what a display without this template shows — and only names the template in the status line.
+   */
+  readonly uiTemplate = computed(() => {
+    this.revision();
+    return this.currentNode()?.uiTemplate ?? '';
   });
 
   /** Back to the parent menu of the shown menu. */

@@ -15,7 +15,11 @@
                       [style.color]="rowText(row, isSelected)" [style.background-color]="rowBackground(row, isSelected)"
                       [style.--pv-row-pressed]="rowPressed(row, isSelected)">
                 @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
+                  <span class="pv-label">{{ row.text }}</span>
+                  @if (row.node?.uiTemplate; as template) {
+                    <small class="pv-template" [title]="'UI template of this menu: a display that knows it shows the template instead of the generated menu'">{{ template }}</small>
+                  }
+                  <span class="pv-enter">▸</span>
                 } @else {
                   <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
                 }
@@ -42,7 +46,11 @@
                       [style.color]="rowText(row, isSelected)" [style.background-color]="rowBackground(row, isSelected)"
                       [style.--pv-row-pressed]="rowPressed(row, isSelected)">
                 @if (row.kind === 'menu') {
-                  <span class="pv-label">{{ row.text }}</span><span class="pv-enter">▸</span>
+                  <span class="pv-label">{{ row.text }}</span>
+                  @if (row.node?.uiTemplate; as template) {
+                    <small class="pv-template" [title]="'UI template of this menu: a display that knows it shows the template instead of the generated menu'">{{ template }}</small>
+                  }
+                  <span class="pv-enter">▸</span>
                 } @else {
                   <span class="pv-label">{{ row.text || row.name || row.addressText }}</span><small class="pv-value">{{ row.value }}</small>
                 }

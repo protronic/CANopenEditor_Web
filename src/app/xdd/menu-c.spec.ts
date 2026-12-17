@@ -115,6 +115,26 @@ describe('C export of the menu structure', () => {
     expect(content.match(/\.require_pin = true,/g)).toHaveLength(1);
   });
 
+  it('writes the UI template of the menus that name one, after the name', () => {
+    const menu = tree();
+    const plain = writeMenuC(metaDocument(), null, menu).content;
+    // without a name the line is left out: the export also compiles with a ui_menu.h without the field
+    expect(plain).not.toContain('.ui_template');
+
+    menu.root.children[0].uiTemplate = 'tile';
+    const { content } = writeMenuC(metaDocument(), null, menu);
+    expect(content).toContain('      .name = "Menu 1",\n      .ui_template = "tile",\n      .labels = ');
+    // only the menu with a name gets the line; everything else is as before
+    expect(content.match(/\.ui_template = /g)).toHaveLength(1);
+    expect(content.replace('      .ui_template = "tile",\n', '')).toBe(plain);
+
+    // the main menu can name a template as well
+    menu.root.uiTemplate = 'overview';
+    const both = writeMenuC(metaDocument(), null, menu).content;
+    expect(both).toContain('      .name = "Mainmenu",\n      .ui_template = "overview",\n');
+    expect(both.match(/\.ui_template = /g)).toHaveLength(2);
+  });
+
   it('writes an entry once, however many menus link it', () => {
     const document = metaDocument();
     const menu = tree();

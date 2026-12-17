@@ -87,5 +87,9 @@
     .pv-pin-key.ok:hover { background-image: linear-gradient(var(--pv-hover), var(--pv-hover)); }
     .pv-status { margin: 0 0.45rem 0.35rem; padding: 0.25rem 0.2rem 0; border-top: 1px solid var(--line); font-size: 0.72rem;
       font-family: var(--mono); color: var(--muted);
-      min-height: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      min-height: 1.4rem; display: flex; align-items: baseline; gap: 0.4rem; white-space: nowrap; }
+    .pv-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* the shown menu names a UI template; the preview itself stays the generated list */
+    .pv-template { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; padding: 0 0.35rem;
+      border: 1px solid var(--line); border-radius: 3px; }
   

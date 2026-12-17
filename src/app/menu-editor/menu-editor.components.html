@@ -130,6 +130,16 @@
                 <input class="mn-size" type="number" min="0" max="100" [ngModel]="node.vspace" (ngModelChange)="setVSpace(node, $event)"
                        aria-label="Vertical spacing in pixels" />
               </label>
+              <label class="mn-inline" title="Name of the UI template used by the display firmware to render this menu. If left empty, the generated menu is displayed.">UI Template
+                <input #uiTemplate class="mn-template" type="text" maxlength="31" spellcheck="false" autocomplete="off"
+                       [value]="node.uiTemplate" [class.invalid]="uiTemplateInvalid(uiTemplate.value)"
+                       [attr.aria-invalid]="uiTemplateInvalid(uiTemplate.value)"
+                       (input)="setUiTemplate(node, uiTemplate.value)" (blur)="uiTemplate.value = node.uiTemplate"
+                       aria-label="Name of the UI template" />
+                @if (uiTemplateInvalid(uiTemplate.value)) {
+                  <span class="mn-tag warn" title="Allowed are 1 to 31 characters of A-Z, a-z, 0-9 and _; the name is not taken over">invalid</span>
+                }
+              </label>
             </div>
 
             <div class="mn-picker">
