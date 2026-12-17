@@ -246,13 +246,13 @@
                             <small class="mn-tech" title="Text the display writes between two values">sep “{{ row.multi.separator }}”</small>
                           </td>
                           <td class="export-col">
-                            <span class="fw-none" title="A multi object is not exported into the firmware yet">━</span>
+                            <span class="fw-none" title="A multi object has no entry of its own in meta.c; the menu export writes it into ui_menu_data.c">━</span>
                           </td>
                           <td class="mn-actions">
                             <button type="button" class="quiet" (click)="editMultiObject(row.multi)"
                                     title="Edit the labels, the objects and the separator of this multi object" aria-label="Edit multi object">✎</button>
                             <button type="button" class="quiet" (click)="removeEntry(node, i)"
-                                    title="Remove the multi object from this menu (the objects stay in the user interface)" aria-label="Remove multi object">🗑</button>
+                                    title="Remove the multi object from this menu (the objects stay in the user interface)" aria-label="Remove multi object">×</button>
                           </td>
                         } @else {
                           <td><span class="mn-grip">⠿</span>{{ row.row.addressText }}</td>
@@ -270,7 +270,7 @@
                           </td>
                           <td class="mn-actions">
                             <button type="button" class="quiet" (click)="edit(row.row)" [disabled]="row.row.dangling" title="Edit the texts in Localization" aria-label="Edit">✎</button>
-                            <button type="button" class="quiet" (click)="removeEntry(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">🗑</button>
+                            <button type="button" class="quiet" (click)="removeEntry(node, i)" title="Remove from this menu (the object stays)" aria-label="Remove from menu">×</button>
                           </td>
                         }
                       </tr>

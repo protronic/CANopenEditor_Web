@@ -89,7 +89,7 @@
        content is laid out */
     .mn-actions { width: 5.4rem; white-space: nowrap; text-align: right; }
     .mn-actions button { display: inline-flex; align-items: center; justify-content: center;
-      width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 0.85rem; }
+      width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 1.05rem; line-height: 1; }
     .mn-actions button + button { margin-left: 0.3rem; }
     .mn-empty-row td { padding: 0.6rem 0.7rem; }
     /* the button to add a multi object stands at the right end of the search row, next to the object list */

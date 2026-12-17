@@ -65,7 +65,7 @@
     /* the two buttons of a row sit in boxes of their own: a wide glyph cannot spill over the neighbor */
     .mmu-actions { width: 5.4rem; white-space: nowrap; text-align: right; }
     .mmu-actions button { display: inline-flex; align-items: center; justify-content: center;
-      width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 0.85rem; }
+      width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 1.05rem; line-height: 1; }
     .mmu-actions button + button { margin-left: 0.3rem; }
     .mmu-empty-row td { padding: 0.5rem 0.6rem; }
     .mmu-hint { margin: 0; font-size: 0.72rem; color: var(--muted); }
