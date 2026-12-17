@@ -3,7 +3,7 @@
     .mn { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); background: white; }
     .mn-toolbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); background: #f7f4ee; font-size: 0.82rem; }
     .mn-spacer { flex: 1; }
-    .mn-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem; font-size: 0.82rem; color: var(--ink); }
+    .mn-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 0.45rem; font-size: 0.82rem; color: var(--ink); }
     .mn-inline select, .mn-inline input { width: auto; padding: 0.2rem 0.4rem; }
     .mn-inline input.mn-depth { width: 3.6rem; }
     .mn-inline input.mn-size { width: 3.8rem; }
@@ -37,11 +37,11 @@
     .mn-detail { min-height: 0; display: flex; flex-direction: column; }
     .mn-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.8rem; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); }
     .mn-head h3 { margin: 0; font-size: 1rem; white-space: nowrap; }
-    .mn-view { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.35rem 0.7rem;
+    .mn-view { display: flex; align-items: center; gap: 0.5rem 1.2rem; flex-wrap: wrap; padding: 0.45rem 0.8rem;
       border-bottom: 1px solid var(--line); background: #f7f4ee; }
     /* the checkboxes and the name of the template take a line of their own: the full width forces the
        break, and they wrap among themselves when the window gets narrow */
-    .mn-view-line { flex: 0 0 100%; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .mn-view-line { flex: 0 0 100%; display: flex; align-items: center; gap: 0.5rem 1.2rem; flex-wrap: wrap; }
     .mn-labels { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.4rem; min-width: 11rem; }
     .mn-lang { display: flex; flex-direction: row; gap: 0; border: 1px solid var(--line); border-radius: 4px; background: white; min-width: 0; }
     .mn-lang:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgb(15 110 107 / 18%); }
