@@ -1,6 +1,7 @@
 
     <div class="pv-window" [style.left.px]="x()" [style.top.px]="y()"
-         [style.width.px]="width()" [style.height.px]="height()">
+         [style.--pv-w]="width() + 'px'" [style.--pv-par]="par()"
+         [style.height.px]="height()">
       <div class="pv-titlebar" (pointerdown)="startMove($event)">
         <span class="pv-title">Display preview</span>
         <div class="pv-follow" title="A click in the preview shows the menu in the Menu Structure tab, or marks the object that was clicked">

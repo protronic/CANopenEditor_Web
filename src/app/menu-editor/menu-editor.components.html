@@ -20,6 +20,10 @@
             <input class="mn-size" type="number" min="120" max="4000" [ngModel]="previewHeight()" (ngModelChange)="setPreviewHeight($event)"
                    aria-label="Preview height in pixels" />
           </label>
+          <label class="mn-inline" title="Pixel Aspect Ratio">PAR
+            <input class="mn-par" type="number" min="0.5" max="2" step="0.1" [ngModel]="previewPar()" (ngModelChange)="setPreviewPar($event)"
+                   aria-label="Pixel aspect ratio" />
+          </label>
           <label class="mn-inline" title="Font size of the preview window in pixels">Font size
             <input class="mn-size" type="number" min="6" max="72" [ngModel]="previewFontSize()" (ngModelChange)="setPreviewFontSize($event)"
                    aria-label="Font size in pixels" />
@@ -317,7 +321,7 @@
 
     @if (previewOpen()) {
       <app-menu-preview [device]="device()" [language]="shownLanguage()"
-                        [(width)]="previewWidth" [(height)]="previewHeight"
+                        [(width)]="previewWidth" [(height)]="previewHeight" [(par)]="previewPar"
                         [(fontSize)]="previewFontSize" [(follow)]="followPreview"
                         [(x)]="previewX" [(y)]="previewY" (moved)="previewMoved = true"
                         [style.visibility]="previewPlaced() ? 'visible' : 'hidden'"

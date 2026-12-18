@@ -7,6 +7,7 @@
     .mn-inline select, .mn-inline input { width: auto; padding: 0.2rem 0.4rem; }
     .mn-inline input.mn-depth { width: 3.6rem; }
     .mn-inline input.mn-size { width: 3.8rem; }
+    .mn-inline input.mn-par { width: 4.2rem; }
     .mn-inline input.mn-template { width: 9rem; font-family: var(--mono); }
     /* a name the display could not use: marked, and not taken over */
     .mn-inline input.mn-template.invalid { border-color: #b3261e; background: #fdecea; outline-color: #b3261e; }

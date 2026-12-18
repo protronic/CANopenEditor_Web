@@ -71,8 +71,15 @@ const MENU_DEPTH_PROPERTY = 'CO_menuMaxDepth';
 const MENU_COLORS_PROPERTY = 'CO_menuColors';
 /** Characteristic of the user interface file holding the font size of the menu preview. */
 export const MENU_FONT_SIZE_PROPERTY = 'CO_menuFontSize';
+/** Characteristic of the user interface file holding the pixel aspect ratio of the display. */
+export const MENU_PAR_PROPERTY = 'CO_menuPar';
 /** Default font size of the menu preview in pixels. */
 export const DEFAULT_MENU_FONT_SIZE = 16;
+/** Default pixel aspect ratio: square pixels. */
+export const DEFAULT_MENU_PAR = 1;
+/** Bounds of the pixel aspect ratio the editor accepts. */
+export const MENU_PAR_MIN = 0.5;
+export const MENU_PAR_MAX = 2;
 /** Default horizontal spacing in pixels: between entries (horizontal layout) or to nested entries (vertical layout, sticky). */
 export const DEFAULT_MENU_HSPACE = 0;
 /** Default vertical spacing in pixels: between entries (vertical layout) or to nested entries (horizontal layout, sticky). */
@@ -218,6 +225,20 @@ export function readFontSizeProperty(properties: [string, string][]): number | u
   const value = properties.find(([name]) => name === MENU_FONT_SIZE_PROPERTY)?.[1];
   const size = Number(value);
   return Number.isInteger(size) && size >= 6 && size <= 72 ? size : undefined;
+}
+
+/** The pixel aspect ratio as a property of the user interface file; empty when it is the default. */
+export function parProperties(document: DeviceDocument): [string, string][] {
+  return document.menuPar != null && document.menuPar !== DEFAULT_MENU_PAR
+    ? [[MENU_PAR_PROPERTY, String(document.menuPar)]]
+    : [];
+}
+
+/** The stored pixel aspect ratio; undefined when absent, invalid or outside the accepted bounds. */
+export function readParProperty(properties: [string, string][]): number | undefined {
+  const value = properties.find(([name]) => name === MENU_PAR_PROPERTY)?.[1];
+  const par = Number(value);
+  return Number.isFinite(par) && par >= MENU_PAR_MIN && par <= MENU_PAR_MAX ? par : undefined;
 }
 
 /** The colors of the defaults as a property of the user interface file; empty when none is set. */

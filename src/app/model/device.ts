@@ -168,6 +168,8 @@ export interface DeviceDocument {
   menu?: MenuTree;
   /** Font size of the menu preview in pixels (user interface files only); undefined: default. */
   menuFontSize?: number;
+  /** Pixel aspect ratio of the display (user interface files only); undefined: 1, square pixels. */
+  menuPar?: number;
   /** Colors every menu falls back to (user interface files only); undefined: the palette of the preview. */
   menuDefaults?: MenuDefaults;
   objects: OdEntry[];

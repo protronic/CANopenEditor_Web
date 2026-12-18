@@ -22,6 +22,9 @@ import { writeMenuC } from '../xdd/menu-c';
 import { MATCH_LIMIT, ObjectRow, objectRow, objectRows } from './object-rows';
 import {
   DEFAULT_MENU_FONT_SIZE,
+  DEFAULT_MENU_PAR,
+  MENU_PAR_MAX,
+  MENU_PAR_MIN,
   MENU_ROOT_ID,
   MenuAlignment,
   MenuAnchor,
@@ -159,6 +162,8 @@ export class MenuEditorComponent {
   readonly previewHeight = signal(480);
   /** Font size of the preview window in pixels. */
   readonly previewFontSize = signal(16);
+  /** Pixel aspect ratio of the previewed display: 1 means square pixels, allowed are 0.5 to 2. */
+  readonly previewPar = signal(1);
   selectedId = MENU_ROOT_ID;
   /** Ids of the menus whose submenus are folded away. */
   collapsed = new Set<string>();
@@ -193,6 +198,7 @@ export class MenuEditorComponent {
           this.revealedKey.set(null);
           this.revealedMulti.set(null);
           this.previewFontSize.set(document?.menuFontSize ?? DEFAULT_MENU_FONT_SIZE);
+          this.previewPar.set(document?.menuPar ?? DEFAULT_MENU_PAR);
           this.closePicker();
           this.closeMulti();  /* a window of the old user interface has nothing to show any more */
         }
@@ -643,6 +649,28 @@ export class MenuEditorComponent {
     const height = Math.floor(Number(value));
     if (Number.isFinite(height)) {
       this.previewHeight.set(Math.min(4000, Math.max(120, height)));
+    }
+  }
+
+  /**
+   * Sets the pixel aspect ratio of the previewed display and stores it in the user interface file;
+   * allowed are 0.5 to 2, the default 1 is not stored.
+   */
+  setPreviewPar(value: number | string | null): void {
+    const par = Number(value);
+    if (!Number.isFinite(par)) {
+      return;
+    }
+    const clamped = Math.min(MENU_PAR_MAX, Math.max(MENU_PAR_MIN, par));
+    this.previewPar.set(clamped);
+    const meta = this.meta();
+    if (meta) {
+      if (clamped === DEFAULT_MENU_PAR) {
+        delete meta.document.menuPar;
+      } else {
+        meta.document.menuPar = clamped;
+      }
+      this.touch();
     }
   }
 

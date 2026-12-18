@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
+import { parseXdd, writeXdd } from './xdd-codec';
 import {
   DEFAULT_MULTI_SEPARATOR,
   MENU_ROOT_ID,
@@ -31,8 +32,10 @@ import {
   moveMenuBeside,
   moveMenuEntry,
   moveMultiObjectItem,
+  parProperties,
   readColorsProperty,
   readMenuProperties,
+  readParProperty,
   removeMenu,
   removeMenuEntry,
   removeMultiObjectItem,
@@ -605,5 +608,36 @@ describe('menu structure', () => {
     expect(readColorsProperty([['CO_menuColors', 'not json']])).toBeUndefined();
     expect(readColorsProperty([['CO_menuColors', '{"headerText":"red"}']])).toBeUndefined();
     expect(readColorsProperty([])).toBeUndefined();
+  });
+});
+
+describe('pixel aspect ratio of the display', () => {
+  it('stores PAR only where it is not the default and reads it back in bounds', () => {
+    const document = metaDocument();
+    expect(parProperties(document)).toEqual([]);
+
+    document.menuPar = 1;
+    expect(parProperties(document)).toEqual([]);  // the default is not stored
+
+    document.menuPar = 1.5;
+    const properties = parProperties(document);
+    expect(properties).toEqual([['CO_menuPar', '1.5']]);
+    expect(readParProperty(properties)).toBe(1.5);
+
+    expect(readParProperty([['CO_menuPar', '0.4']])).toBeUndefined();
+    expect(readParProperty([['CO_menuPar', '2.5']])).toBeUndefined();
+    expect(readParProperty([['CO_menuPar', 'wide']])).toBeUndefined();
+    expect(readParProperty([])).toBeUndefined();
+  });
+
+  it('writes PAR into the user interface file and reads it back', () => {
+    const document = metaDocument();
+    document.menuPar = 1.25;
+    const read = parseXdd(writeXdd(document));
+    expect(read.menuPar).toBe(1.25);
+
+    // without the property the document keeps no PAR, which means square pixels
+    const plain = parseXdd(writeXdd(metaDocument()));
+    expect(plain.menuPar).toBeUndefined();
   });
 });

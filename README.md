@@ -55,6 +55,14 @@ CANopenEditor, where it is called meta project).
   and while the pointer rests on the middle of such a row a tooltip below the row tells why — a menu that
   brings its own submenus needs one level below the target, so it does not fit below a menu that already
   sits on the deepest level.
+- The toolbar of the *Menu Structure* tab sets the preview window: *Display size* in pixels, *PAR* and
+  *Font size*. PAR is the pixel aspect ratio of the display (0.5 to 2, default 1): the pixel grid stays as
+  wide as the display size, and the screen is drawn `scaleX(PAR)` wider inside a window that grows with
+  it, so a display whose pixels are not square shows the menu stretched the way the hardware does. At
+  PAR 1 the window is exactly as it was before. PAR is stored in the user interface file as `CO_menuPar`
+  (absent for 1) and exported as `.par` of the data table, which the native target of the display project
+  uses to stretch its SDL window the same way; display size is a view setting of the editor and is not
+  stored, the font size is stored as `menuFontSize` of the user interface.
 - *Add link* in the context menu of a menu (and next to *Add submenu* in the toolbar) adds an entry that
   opens another menu. A link has the settings of a submenu — labels, order, colors, PIN — but neither
   entries nor submenus of its own, and no menu can be moved into it. Its *Target menu* is chosen in the
@@ -108,6 +116,7 @@ CANopenEditor, where it is called meta project).
   so the two stand in the order the tree shows them.
   A row of the value table (`ui_menu_value_t`) carries the value, its texts per language and `blank`; the
   flag is written for every row (`false` where the value is not marked), so an export says what it means.
+  The data table also carries `.par`, the pixel aspect ratio of the display (`1.0f` for square pixels).
   The export is self-contained; meta.c is not needed.
   A menu with a *UI Template* gets the line `.ui_template = "<name>",` after its `.name`
   (`const char * ui_template;` in `ui_menu_node_t`, `NULL` means no template); the line is left out for

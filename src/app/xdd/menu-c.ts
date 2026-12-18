@@ -36,6 +36,9 @@
  * it means; a user interface without such marks exports `false` everywhere and the display behaves as
  * before.
  *
+ * The pixel aspect ratio of the display is exported as `.par` of the data table (1.0 for square pixels):
+ * a display whose pixels are not square shows the menu stretched horizontally by that factor.
+ *
  * The colors of the menus are exported as well, as 0xRRGGBB per role: the roles set for a menu, and the
  * defaults of the user interface. A menu writes only the roles it sets itself, so a display takes the
  * menu first, then the defaults; the defaults are written in full, a role the user interface does not set
@@ -47,6 +50,7 @@ import type { DataTypeName, DeviceDocument, OdEntry } from '../model/device';
 import {
   DEFAULT_MENU_DEPTH,
   DEFAULT_MENU_FONT_SIZE,
+  DEFAULT_MENU_PAR,
   MENU_COLOR_KEYS,
   MENU_DEFAULT_KEYS,
   MENU_PALETTE,
@@ -119,6 +123,15 @@ function cString(text: string): string {
     .replace(/\n/g, '\\n')
     .replace(/\t/g, '\\t');
   return `"${escaped}"`;
+}
+
+/**
+ * C float constant of the pixel aspect ratio: up to four decimals, but always with a decimal point,
+ * so that 1 reads 1.0f and 1.5 reads 1.5f.
+ */
+function parConstant(par: number): string {
+  const text = String(Number(par.toFixed(4)));
+  return `${text.includes('.') ? text : `${text}.0`}f`;
 }
 
 /** C constant of the data type, as far as the display needs it to read and format the value. */
@@ -483,6 +496,7 @@ export function writeMenuC(
   out.push(`    .language_count = ${languages.length},`);
   out.push(`    .fallback = ${Math.max(0, fallback)},`);
   out.push(`    .font_px = ${meta.menuFontSize ?? DEFAULT_MENU_FONT_SIZE},`);
+  out.push(`    .par = ${parConstant(meta.menuPar ?? DEFAULT_MENU_PAR)},`);
   out.push(`    .max_depth = ${tree?.maxDepth ?? DEFAULT_MENU_DEPTH},`);
   /* tells the display that a role it does not find is UI_MENU_COLOR_NONE and not a 0 that means black */
   out.push('    .colors_version = UI_MENU_COLORS_VERSION,');

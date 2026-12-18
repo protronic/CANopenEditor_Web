@@ -82,6 +82,7 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.language_count = 2,');
     expect(content).toContain('.fallback = 0,');
     expect(content).toContain('.font_px = 25,');
+    expect(content).toContain('.par = 1.0f,');  // no PAR set: square pixels
     expect(content).toContain('.max_depth = 4,');
     expect(content).toContain('.menu_count = 2,');
     expect(content).toContain('.rows = rows_0,');
@@ -116,6 +117,18 @@ describe('C export of the menu structure', () => {
 
     expect(content).toContain('{ 0, { "Aus", "Off", NULL, NULL }, false },');
     expect(content).toContain('{ 1, { NULL, NULL, NULL, NULL }, true },');
+  });
+
+  it('writes the pixel aspect ratio of the display as a float constant', () => {
+    const document = metaDocument();
+    document.menuPar = 1.5;
+    expect(writeMenuC(document, null, tree()).content).toContain('.par = 1.5f,');
+
+    document.menuPar = 1.0667;
+    expect(writeMenuC(document, null, tree()).content).toContain('.par = 1.0667f,');
+
+    document.menuPar = 2;
+    expect(writeMenuC(document, null, tree()).content).toContain('.par = 2.0f,');
   });
 
   it('writes a link with the menu it opens', () => {

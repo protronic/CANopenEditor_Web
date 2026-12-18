@@ -87,6 +87,12 @@ export class MenuPreviewComponent {
   /** Size of the preview window in pixels; set from the Menu Structure tab. */
   readonly width = model(800);
   readonly height = model(480);
+  /**
+   * Pixel aspect ratio of the display: how much wider a pixel is than it is high. The pixel grid stays
+   * width x height, the screen is drawn scaleX(par) wider, so a display whose pixels are not square shows
+   * the menu stretched the way the hardware does. 1 means square pixels.
+   */
+  readonly par = model(1);
   /** Base font size of the display area in pixels; the texts scale with it. */
   readonly fontSize = model(16);
   /** Shown language; set by the language switch of the Menu Structure tab. */
