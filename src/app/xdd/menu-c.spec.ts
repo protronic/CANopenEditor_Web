@@ -10,8 +10,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
-import { MENU_ROOT_ID, addMenuItems, addMenuLink, addMultiObject, addMultiObjectItems, addSubmenu, createMenuTree,
-  setMultiObjectLabel, setMultiObjectSeparator } from './menu';
+import { MENU_ROOT_ID, addMenuItems, addMenuLink, addMultiObject, addMultiObjectItems, addSdoObject, addSubmenu, createMenuTree,
+  setMultiObjectLabel, setMultiObjectSeparator, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId, setSdoObjectLabel, setSdoSub } from './menu';
 import { writeMenuC } from './menu-c';
 
 /** User interface with two languages and a few texts, as the Localization tab creates it. */
@@ -193,6 +193,71 @@ describe('C export of the menu structure', () => {
     expect(content.match(/\.index = 0x2000,/g)).toHaveLength(1);
     expect(content).toContain('static const ui_menu_row_t rows_0[] = { { UI_MENU_ROW_ITEM, 0 }, { UI_MENU_ROW_ITEM, 1 } }; /* Mainmenu */');
     expect(content).toContain('static const ui_menu_row_t rows_1[] = { { UI_MENU_ROW_ITEM, 1 } }; /* Menu 1 */');
+  });
+
+  it('writes an SDO object with its remote node, address, data size and row kind', () => {
+    const document = metaDocument();
+    const menu = tree();
+    const sdo = addSdoObject(menu.root)!;
+    setSdoObjectLabel(sdo, 'de', 'Fernwert');
+    setSdoObjectLabel(sdo, 'en', 'Remote value');
+    setSdoNodeId(sdo, 42);
+    setSdoIndex(sdo, 0x3456);
+    setSdoSub(sdo, 2);
+    setSdoDataType(sdo, 'REAL32');
+    setSdoDecimals(sdo, 3);
+
+    const { content, warnings } = writeMenuC(document, null, menu);
+    expect(content).toContain('.node_id = 42,');
+    expect(content).toContain('.data_size = 4,');
+    expect(content).toContain('.type = UI_MENU_TYPE_REAL,');
+    expect(content).toContain('.name = "SDO 42 0x3456:02",');
+    expect(content).toContain('.labels = { "Fernwert", "Remote value", NULL, NULL },');
+    expect(content).toContain('.decimals = 3,');
+    expect(content).toContain('{ UI_MENU_ROW_SDO, 1 }');
+    expect(content.match(/\.node_id = /g)).toHaveLength(1);
+    expect(warnings).not.toContainEqual(expect.stringContaining('SDO 42'));
+  });
+
+  it('reports an invalid SDO configuration instead of hiding it', () => {
+    const menu = createMenuTree();
+    const sdo = addSdoObject(menu.root)!;
+    sdo.nodeId = 0;
+    sdo.index = 0;
+    sdo.dataType = 'UNKNOWN';
+    sdo.decimals = 99;
+    const { content, warnings } = writeMenuC(metaDocument(), null, menu);
+    expect(warnings).toContainEqual(expect.stringContaining('invalid CANopen node ID'));
+    expect(warnings).toContainEqual(expect.stringContaining('invalid remote object address'));
+    expect(warnings).toContainEqual(expect.stringContaining('unsupported remote data type'));
+    expect(warnings).toContainEqual(expect.stringContaining('invalid decimal places'));
+    expect(content).not.toContain('UI_MENU_ROW_SDO');
+    expect(content).not.toContain('.node_id');
+  });
+
+  it('omits removed SDO types without changing local data type export', () => {
+    const removed = [
+      'INTEGER24', 'INTEGER40', 'INTEGER48', 'INTEGER56',
+      'UNSIGNED24', 'UNSIGNED40', 'UNSIGNED48', 'UNSIGNED56',
+    ] as const;
+    for (const dataType of removed) {
+      const menu = createMenuTree();
+      const sdo = addSdoObject(menu.root)!;
+      sdo.dataType = dataType;
+      const { content, warnings } = writeMenuC(metaDocument(), null, menu);
+      expect(warnings.join(' ')).toContain('unsupported remote data type');
+      expect(warnings.join(' ')).toContain(dataType);
+      expect(content).not.toContain('UI_MENU_ROW_SDO');
+      expect(content).not.toContain('.node_id');
+    }
+
+    const document = metaDocument();
+    document.objects[1].dataType = 'INTEGER24';
+    const menu = createMenuTree();
+    addMenuItems(menu.root, [{ index: 0x2100, sub: 0 }]);
+    const { content } = writeMenuC(document, null, menu);
+    expect(content).toContain('.type = UI_MENU_TYPE_INTEGER,');
+    expect(content).toContain('{ UI_MENU_ROW_ITEM, 0 }');
   });
 
   it('writes a multi object with its label, its entries and its separator', () => {

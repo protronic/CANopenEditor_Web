@@ -11,7 +11,7 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DeviceDocument, OdEntry } from '../model/device';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MenuColorKey, MenuColors, MenuDefaults, MenuMultiObject, MenuNode, anchorFor, findMenu, isMultiObject, menuChildToward } from '../xdd/menu';
+import { MenuColorKey, MenuColors, MenuDefaults, MenuMultiObject, MenuNode, MenuSdoObject, anchorFor, findMenu, isMultiObject, isSdoObject, menuChildToward, sdoLabel, sdoName } from '../xdd/menu';
 import {
   MetaAddress,
   displayText,
@@ -31,6 +31,8 @@ export interface PreviewRow {
   address?: MetaAddress;
   /** The multi object of the row; a multi object carries no address of its own. */
   multi?: MenuMultiObject;
+  /** The remote SDO object of the row; its value is not available in the web preview. */
+  sdo?: MenuSdoObject;
   addressText: string;
   /** Value of the object as a display would show it. */
   value: string;
@@ -40,14 +42,15 @@ export interface PreviewRow {
 }
 
 /**
- * One click in the preview: the menu the click happened in, and the linked object or multi object that was
- * clicked. Without an address and without a multi object the click opened a submenu, so only the menu is of
- * interest.
+ * One click in the preview: the menu the click happened in, and the linked object, multi object or SDO
+ * object that was clicked. Without an address and without an object record the click opened a submenu,
+ * so only the menu is of interest.
  */
 export interface PreviewReveal {
   menuId: string;
   address?: MetaAddress;
   multi?: MenuMultiObject;
+  sdo?: MenuSdoObject;
 }
 
 /**
@@ -381,14 +384,17 @@ export class MenuPreviewPaneComponent {
 
   /**
    * Reports a clicked entry together with the menu it is listed in: a linked object by its address, a multi
-   * object by itself, so the tab can mark the row it clicked.
+   * or SDO object by itself, so the tab can mark the row it clicked.
    */
   private revealObject(row: PreviewRow): void {
     const menu = this.shown();
     if (!menu) {
       return;
     }
-    if (row.multi) {
+    if (row.sdo) {
+      this.reveal.emit({ menuId: menu.id, sdo: row.sdo });
+    }
+    else if (row.multi) {
       this.reveal.emit({ menuId: menu.id, multi: row.multi });
     }
     else if (row.address) {
@@ -419,6 +425,10 @@ export class MenuPreviewPaneComponent {
       dangling: false,
     }));
     for (const entry of node.entries) {
+      if (isSdoObject(entry)) {
+        rows.push(this.sdoRow(entry, language, fallback));
+        continue;
+      }
       if (isMultiObject(entry)) {
         rows.push(this.multiRow(entry, meta.document, language, fallback));
         continue;
@@ -437,6 +447,22 @@ export class MenuPreviewPaneComponent {
       });
     }
     return rows;
+  }
+
+  /**
+   * The row of a remote SDO object. The browser has no CAN bus, so the configured label and address are
+   * shown but no live value is invented; the display queries the value when the menu is opened.
+   */
+  private sdoRow(entry: MenuSdoObject, language: string, fallback: string): PreviewRow {
+    return {
+      kind: 'item',
+      sdo: entry,
+      addressText: 'SDO object',
+      value: '',
+      text: sdoLabel(entry, language, fallback),
+      name: `${sdoName(entry)}, ${entry.dataType}`,
+      dangling: false,
+    };
   }
 
   /**

@@ -5,10 +5,12 @@ import {
   DEFAULT_MULTI_SEPARATOR,
   MENU_ROOT_ID,
   MULTI_SEPARATOR_MAX_LENGTH,
+  SDO_DATA_TYPES,
   addMenuItems,
   addMenuLink,
   addMultiObject,
   addMultiObjectItems,
+  addSdoObject,
   addSubmenu,
   canAddSubmenu,
   canMoveMenu,
@@ -21,6 +23,8 @@ import {
   isMenuEmpty,
   isMenuLink,
   isMultiObject,
+  isSdoDataType,
+  isSdoObject,
   menuChildToward,
   menuDropZone,
   menuLinkTargets,
@@ -42,6 +46,13 @@ import {
   setLinkTargetId,
   setMultiObjectLabel,
   setMultiObjectSeparator,
+  setSdoDataType,
+  setSdoDecimals,
+  setSdoIndex,
+  setSdoNodeId,
+  setSdoObjectLabel,
+  setSdoSub,
+  sdoDataSize,
 } from './menu';
 
 function metaDocument() {
@@ -393,6 +404,66 @@ describe('menu structure', () => {
     expect(isMultiObject(stored)).toBe(true);
     const addresses = isMultiObject(stored) ? stored.items : [];
     expect(addresses.map((address) => isDangling(meta, address))).toEqual([false, false]);
+  });
+
+  it('stores an SDO object with its server, remote address, type, decimals and labels', () => {
+    const meta = metaDocument();
+    const tree = createMenuTree();
+    const sdo = addSdoObject(tree.root)!;
+    setSdoObjectLabel(sdo, 'de', 'Fernwert');
+    setSdoNodeId(sdo, 42);
+    setSdoIndex(sdo, 0x3456);
+    setSdoSub(sdo, 2);
+    setSdoDataType(sdo, 'REAL32');
+    setSdoDecimals(sdo, 3);
+
+    const properties = menuProperties(tree, meta);
+    const stored = JSON.parse(properties.find(([name]) => name === 'CO_menu:0')![1]);
+    expect(stored.items).toEqual([{
+      sdo: true,
+      nodeId: 42,
+      address: '0x3456:02',
+      dataType: 'REAL32',
+      decimals: 3,
+      labels: { de: 'Fernwert' },
+    }]);
+
+    const read = readMenuProperties(properties, meta)!;
+    expect(read.root.entries).toEqual([sdo]);
+    expect(isSdoObject(read.root.entries[0])).toBe(true);
+    expect(sdoDataSize(sdo.dataType)).toBe(4);
+    expect(setSdoNodeId(sdo, 0)).toBe(false);
+    expect(setSdoIndex(sdo, 0)).toBe(false);
+    expect(setSdoSub(sdo, 256)).toBe(false);
+    expect(setSdoDecimals(sdo, 10)).toBe(false);
+  });
+
+  it('offers only supported SDO types and preserves removed stored types for correction', () => {
+    const removed = [
+      'INTEGER24', 'INTEGER40', 'INTEGER48', 'INTEGER56',
+      'UNSIGNED24', 'UNSIGNED40', 'UNSIGNED48', 'UNSIGNED56',
+    ] as const;
+    expect(SDO_DATA_TYPES).toEqual([
+      'BOOLEAN',
+      'INTEGER8', 'INTEGER16', 'INTEGER32', 'INTEGER64',
+      'UNSIGNED8', 'UNSIGNED16', 'UNSIGNED32', 'UNSIGNED64',
+      'REAL32', 'REAL64', 'VISIBLE_STRING',
+    ]);
+
+    const tree = createMenuTree();
+    const sdo = addSdoObject(tree.root)!;
+    for (const dataType of removed) {
+      expect(isSdoDataType(dataType)).toBe(false);
+      expect(sdoDataSize(dataType)).toBe(0);
+      expect(setSdoDataType(sdo, dataType)).toBe(false);
+    }
+
+    const read = readMenuProperties([['CO_menu:0', JSON.stringify({
+      parentId: null,
+      label: 'Mainmenu',
+      items: [{ sdo: true, nodeId: 42, address: '0x3456:02', dataType: 'INTEGER24', decimals: 0, labels: {} }],
+    })]], metaDocument())!;
+    expect(read.root.entries[0]).toMatchObject({ sdo: true, dataType: 'INTEGER24' });
   });
 
   it('reads a multi object that stood apart in an older file and corrects what it cannot use', () => {

@@ -9,13 +9,14 @@
 */
 
 /**
- * Menu structure of the display: menus and submenus that link entries of the user interface (meta project).
- * The menus only refer to the entries by their UI address; the entries themselves stay in the meta project.
- * The structure is stored in the user interface file as CO_menu* properties; EDSSharp (protronic-v4.2.3.14 or
- * newer) exports it into firmware (meta.c / meta.h).
+ * Menu structure of the display: menus and submenus that link entries of the user interface (meta project),
+ * combine several of them in a multi object, or read a remote value with SDO. Local menus refer to entries
+ * by their UI address; the entries themselves stay in the meta project. The structure is stored in the
+ * user interface file as CO_menu* properties; EDSSharp (protronic-v4.2.3.14 or newer) exports it into
+ * firmware (meta.c / meta.h).
  */
 
-import type { DeviceDocument } from '../model/device';
+import type { DataTypeName, DeviceDocument } from '../model/device';
 import { MetaAddress, entryAt, formatMetaAddress, isComplex, parseMetaAddress, sameAddress } from './meta';
 
 export const MENU_ROOT_ID = '0';
@@ -285,21 +286,107 @@ export interface MenuMultiObject {
   separator: string;
 }
 
+/** Data types a remote SDO object can be read and formatted with. */
+export const SDO_DATA_TYPES: readonly DataTypeName[] = [
+  'BOOLEAN',
+  'INTEGER8', 'INTEGER16', 'INTEGER32', 'INTEGER64',
+  'UNSIGNED8', 'UNSIGNED16', 'UNSIGNED32', 'UNSIGNED64',
+  'REAL32', 'REAL64', 'VISIBLE_STRING',
+];
+/** Smallest and largest CANopen node ID of an SDO server. */
+export const SDO_NODE_ID_MIN = 1;
+export const SDO_NODE_ID_MAX = 127;
+/** Largest number of decimal places the display formats for an SDO object. */
+export const SDO_DECIMALS_MAX = 9;
+
+/** Default decimal places of a remote value; integers and strings need none. */
+export function defaultSdoDecimals(dataType: DataTypeName): number {
+  return dataType === 'REAL32' ? 6 : dataType === 'REAL64' ? SDO_DECIMALS_MAX : 0;
+}
+
+/** True if the data type is one the SDO dialog and the display support. */
+export function isSdoDataType(value: unknown): value is DataTypeName {
+  return typeof value === 'string' && SDO_DATA_TYPES.includes(value as DataTypeName);
+}
+
+/** Payload size of a remote numeric value in bytes; 0 means a variable-length string. */
+export function sdoDataSize(dataType: DataTypeName): number {
+  switch (dataType) {
+    case 'BOOLEAN':
+    case 'INTEGER8':
+    case 'UNSIGNED8':
+      return 1;
+    case 'INTEGER16':
+    case 'UNSIGNED16':
+      return 2;
+    case 'INTEGER32':
+    case 'UNSIGNED32':
+    case 'REAL32':
+      return 4;
+    case 'INTEGER64':
+    case 'UNSIGNED64':
+    case 'REAL64':
+      return 8;
+    default:
+      return 0;
+  }
+}
+
 /**
- * An entry of a menu: a linked entry of the user interface, or a multi object that shows the values of
- * several of them next to a label of its own. Both stand in one list, so a menu sorts them together and
- * the display shows them in that order.
+ * A row whose value is read with an SDO upload from another CANopen node instead of the local object
+ * dictionary. The address is explicit because the remote node has no entry in this user interface.
  */
-export type MenuEntry = MetaAddress | MenuMultiObject;
+export interface MenuSdoObject {
+  /** Marks the record as a remote SDO object. */
+  sdo: true;
+  /** Label of the row per language; the technical SDO name is the fallback. */
+  labels: Record<string, string>;
+  /** CANopen node ID of the SDO server, 1 to 127. */
+  nodeId: number;
+  /** Object index in the remote object dictionary. */
+  index: number;
+  /** Sub-index in the remote object dictionary. */
+  sub: number;
+  /** CANopen data type of the remote value. */
+  dataType: DataTypeName;
+  /** Decimal places for a REAL value; 0 for integer and string values. */
+  decimals: number;
+}
+
+/** Address of a remote object, always with its explicit sub-index. */
+export function sdoAddress(sdo: MenuSdoObject): string {
+  return formatMetaAddress({ index: sdo.index, sub: sdo.sub });
+}
+
+/** Technical name of a remote row, used where no label exists. */
+export function sdoName(sdo: MenuSdoObject): string {
+  return `SDO ${sdo.nodeId} ${sdoAddress(sdo)}`;
+}
+
+/** Label of a remote row in the shown language, its fallback, or its technical name. */
+export function sdoLabel(sdo: MenuSdoObject, language: string, fallback: string): string {
+  return sdo.labels[language] || sdo.labels[fallback] || sdoName(sdo);
+}
+
+/**
+ * An entry of a menu: a linked entry of the user interface, a multi object, or a remote SDO object.
+ * All three stand in one list, so a menu sorts them together and the display shows them in that order.
+ */
+export type MenuEntry = MetaAddress | MenuMultiObject | MenuSdoObject;
 
 /** True if an entry of a menu is a multi object and not a linked entry of the user interface. */
 export function isMultiObject(entry: MenuEntry): entry is MenuMultiObject {
   return (entry as MenuMultiObject).multi === true;
 }
 
+/** True if an entry of a menu is a remote SDO object. */
+export function isSdoObject(entry: MenuEntry): entry is MenuSdoObject {
+  return (entry as MenuSdoObject).sdo === true;
+}
+
 /** True if an entry of a menu is a linked entry of the user interface. */
 export function isMenuItem(entry: MenuEntry): entry is MetaAddress {
-  return !isMultiObject(entry);
+  return !isMultiObject(entry) && !isSdoObject(entry);
 }
 
 export interface MenuNode {
@@ -311,7 +398,7 @@ export interface MenuNode {
   /** Display label per language. */
   labels: Record<string, string>;
   children: MenuNode[];
-  /** Entries of the user interface in display order, each either a linked entry or a multi object. */
+  /** Entries of the user interface in display order: a linked entry, a multi object or an SDO object. */
   entries: MenuEntry[];
   /** Arrangement of the entries of this menu on the display; vertical by default. */
   orientation: MenuOrientation;
@@ -697,7 +784,7 @@ export function addMenuItems(node: MenuNode, addresses: MetaAddress[]): number {
   return added;
 }
 
-/** Removes the entry at a position of a menu, be it a linked entry or a multi object; the objects stay. */
+/** Removes the entry at a position of a menu; linked entries and the objects stay in the file. */
 export function removeMenuEntry(node: MenuNode, position: number): boolean {
   if (position < 0 || position >= node.entries.length) {
     return false;
@@ -781,6 +868,84 @@ export function moveMultiObjectItem(multi: MenuMultiObject, from: number, to: nu
   return true;
 }
 
+/** A remote SDO object with a valid manufacturer-specific default address. */
+export function createSdoObject(): MenuSdoObject {
+  return {
+    sdo: true,
+    labels: {},
+    nodeId: SDO_NODE_ID_MIN,
+    index: 0x2000,
+    sub: 0,
+    dataType: 'UNSIGNED16',
+    decimals: defaultSdoDecimals('UNSIGNED16'),
+  };
+}
+
+/** Adds a remote SDO object at the end of the entries of a menu; null for a link. */
+export function addSdoObject(node: MenuNode): MenuSdoObject | null {
+  if (isMenuLink(node)) {
+    return null;
+  }
+  const sdo = createSdoObject();
+  node.entries.push(sdo);
+  return sdo;
+}
+
+/** Sets the label of an SDO object in one language; '' takes it out again. */
+export function setSdoObjectLabel(sdo: MenuSdoObject, language: string, value: string): void {
+  if (value) {
+    sdo.labels[language] = value;
+  } else {
+    delete sdo.labels[language];
+  }
+}
+
+/** Sets the node ID when it is a valid CANopen node ID. */
+export function setSdoNodeId(sdo: MenuSdoObject, value: number): boolean {
+  if (!Number.isInteger(value) || value < SDO_NODE_ID_MIN || value > SDO_NODE_ID_MAX) {
+    return false;
+  }
+  sdo.nodeId = value;
+  return true;
+}
+
+/** Sets the remote object index when it is a valid 16-bit index and not zero. */
+export function setSdoIndex(sdo: MenuSdoObject, value: number): boolean {
+  if (!Number.isInteger(value) || value <= 0 || value > 0xffff) {
+    return false;
+  }
+  sdo.index = value;
+  return true;
+}
+
+/** Sets the remote sub-index when it fits into one byte. */
+export function setSdoSub(sdo: MenuSdoObject, value: number): boolean {
+  if (!Number.isInteger(value) || value < 0 || value > 0xff) {
+    return false;
+  }
+  sdo.sub = value;
+  return true;
+}
+
+/** Sets the remote data type and the default decimals of that type. */
+export function setSdoDataType(sdo: MenuSdoObject, value: DataTypeName): boolean {
+  if (!isSdoDataType(value)) {
+    return false;
+  }
+  sdo.dataType = value;
+  sdo.decimals = defaultSdoDecimals(value);
+  return true;
+}
+
+/** Sets the decimal places of a remote REAL value. */
+export function setSdoDecimals(sdo: MenuSdoObject, value: number): boolean {
+  if (!Number.isInteger(value) || value < 0 || value > SDO_DECIMALS_MAX) {
+    return false;
+  }
+  sdo.decimals = value;
+  return true;
+}
+
 /** True if a linked address has no entry in the user interface (any more). */
 export function isDangling(meta: DeviceDocument, address: MetaAddress): boolean {
   return !entryAt(meta, address);
@@ -813,8 +978,11 @@ function storedLabels(labels: Record<string, string>): Record<string, string> | 
   return Object.keys(stored).length ? stored : undefined;
 }
 
-/** One entry of a menu as stored: a linked entry as its address, a multi object as a record of its own. */
+/** One entry of a menu as stored: a linked address, or a multi/SDO object as a record of its own. */
 function storedEntry(entry: MenuEntry, meta: DeviceDocument): string | Record<string, unknown> {
+  if (isSdoObject(entry)) {
+    return storedSdoObject(entry);
+  }
   return isMultiObject(entry) ? storedMultiObject(entry, meta) : itemRef(meta, entry);
 }
 
@@ -828,10 +996,22 @@ function storedMultiObject(multi: MenuMultiObject, meta: DeviceDocument): Record
   };
 }
 
+/** An SDO object as stored: its server, remote address, data type, decimals and labels. */
+function storedSdoObject(sdo: MenuSdoObject): Record<string, unknown> {
+  return {
+    sdo: true,
+    nodeId: sdo.nodeId,
+    address: sdoAddress(sdo),
+    dataType: sdo.dataType,
+    decimals: sdo.decimals,
+    labels: storedLabels(sdo.labels),
+  };
+}
+
 /**
  * The menu structure as properties (name, value) of the user interface file:
- * "CO_menu:<id>" holds a menu as JSON (parentId, label, entries as UI addresses and multi object records in
- * display order, uiTemplate if set), the order of the properties is the order of the submenus;
+ * "CO_menu:<id>" holds a menu as JSON (parentId, label, entries as UI addresses and multi/SDO object
+ * records in display order, uiTemplate if set), the order of the properties is the order of the submenus;
  * "CO_menuLabel:<id>:<language>" holds a display label.
  */
 export function menuProperties(tree: MenuTree | undefined, meta: DeviceDocument): [string, string][] {
@@ -895,13 +1075,60 @@ function readMultiObject(value: unknown, meta: DeviceDocument): MenuMultiObject 
 }
 
 /**
- * Reads one stored entry of a menu: a multi object from its record, a linked entry from its address;
- * undefined for a record that is neither.
+ * Reads one stored SDO object. An unreadable or invalid address drops the record; missing or invalid
+ * scalar fields receive their defaults. A stored data type is preserved even when it is no longer offered,
+ * so the export can report it instead of silently reading the remote value with another type.
+ */
+function readSdoObject(value: unknown): MenuSdoObject | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const data = value as { sdo?: unknown; nodeId?: unknown; address?: unknown; dataType?: unknown; decimals?: unknown; labels?: unknown };
+  if (data.sdo !== true || typeof data.address !== 'string') {
+    return undefined;
+  }
+  const address = parseMetaAddress(data.address);
+  if (!address || address.index <= 0) {
+    return undefined;
+  }
+  const labels: Record<string, string> = {};
+  if (data.labels && typeof data.labels === 'object') {
+    for (const [language, text] of Object.entries(data.labels as Record<string, unknown>)) {
+      if (language && typeof text === 'string' && text) {
+        labels[language] = text;
+      }
+    }
+  }
+  const node = Number(data.nodeId);
+  const nodeId = Number.isInteger(node) && node >= SDO_NODE_ID_MIN && node <= SDO_NODE_ID_MAX
+    ? node : SDO_NODE_ID_MIN;
+  const dataType: DataTypeName = typeof data.dataType === 'string'
+    ? data.dataType as DataTypeName : 'UNSIGNED16';
+  const decimalValue = Number(data.decimals);
+  const decimals = Number.isInteger(decimalValue) && decimalValue >= 0 && decimalValue <= SDO_DECIMALS_MAX
+    ? decimalValue : defaultSdoDecimals(dataType);
+  return {
+    sdo: true,
+    labels,
+    nodeId,
+    index: address.index,
+    sub: address.sub ?? 0,
+    dataType,
+    decimals,
+  };
+}
+
+/**
+ * Reads one stored entry of a menu: an SDO or multi object from its record, a linked entry from its
+ * address; undefined for a record that is neither.
  */
 function readEntry(value: unknown, meta: DeviceDocument): MenuEntry | undefined {
   if (typeof value === 'string') {
     const address = parseMetaAddress(value);
     return address ? itemAddress(meta, address) : undefined;
+  }
+  if (value && typeof value === 'object' && (value as { sdo?: unknown }).sdo === true) {
+    return readSdoObject(value);
   }
   return readMultiObject(value, meta);
 }

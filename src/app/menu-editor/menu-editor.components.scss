@@ -50,9 +50,10 @@
     .mn-lang.fallback span { color: var(--teal); }
     .mn-lang input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; padding: 0.25rem 0.45rem; font-size: 0.86rem; outline: none; }
     .mn-lang ::placeholder { color: #a9a294; font-style: italic; }
-    /* the search row of the object list: the field with its matches, and the button for a multi object at the right */
+    /* the search row of the object list: the field with its matches, and the object buttons at the right */
     .mn-picker-row { display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.7rem;
       border-bottom: 1px solid var(--line); background: #f7f4ee; }
+    .mn-add-actions { flex: none; display: flex; align-items: center; gap: 0.4rem; }
     .mn-picker { position: relative; flex: 1; min-width: 0; display: flex; gap: 0.4rem; }
     /* a link has no entries of its own: the menu it opens takes the place of the object list */
     .mn-target { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--line); background: #f7f4ee; }
@@ -80,6 +81,8 @@
     /* a multi object in the list of the entries: a tint tells it apart from a linked object. It stands before
        the mark of the preview, so a clicked multi object is marked as a clicked object is */
     tbody tr.multi-row td { background: #faf7ef; }
+    /* a remote SDO object gets its own subtle tint, like the multi object has its own */
+    tbody tr.sdo-row td { background: #f2f7f5; }
     /* the object the preview clicked last, marked until another menu is picked */
     tbody tr.mn-revealed td { background: #fdf3cf; }
     tbody tr.mn-revealed td:first-child { box-shadow: inset 3px 0 0 var(--teal); }
@@ -93,8 +96,8 @@
       width: 1.9rem; height: 1.5rem; padding: 0; overflow: hidden; font-size: 1.05rem; line-height: 1; }
     .mn-actions button + button { margin-left: 0.3rem; }
     .mn-empty-row td { padding: 0.6rem 0.7rem; }
-    /* the button to add a multi object stands at the right end of the search row, next to the object list */
-    .mn-add-multi { flex: none; font-size: 0.76rem; padding: 0.15rem 0.5rem; }
+    /* the buttons to add a multi or SDO object stand at the right end of the search row */
+    .mn-add-multi, .mn-add-sdo { flex: none; font-size: 0.76rem; padding: 0.15rem 0.5rem; white-space: nowrap; }
     /* a multi object without a label shows the note in the place of the name */
     .mn-multi-label { color: #a9a294; font-style: italic; }
   

@@ -12,7 +12,9 @@
  * C export of the menu structure for the display firmware: the menus with their layout, the entries
  * they link, and the display texts of those entries (labels, unit, value texts). The tables match the
  * types in ui_menu.h of the display project (H5-LVGL-Display), which renders the menu from them and
- * reads the values of the linked entries from its own object dictionary.
+ * reads the values of the linked entries from its own object dictionary. An SDO object carries a remote
+ * node ID and payload size in the same item table; its row is UI_MENU_ROW_SDO and the display reads it
+ * with an SDO upload instead.
  *
  * The export is self-contained: it needs no meta.c, so a display project that has never seen the
  * texts of the user interface can show the menu 1:1 as in the preview of the Menu Structure tab.
@@ -22,7 +24,7 @@
  *
  * A multi object is part of the tables as well: ui_menu_multi_t holds its label per language, the entries
  * whose values it shows and the text between two values. A menu keeps its rows in display order
- * (ui_menu_row_t), each naming either a linked entry or one of these multi objects, so the display lists
+ * (ui_menu_row_t), each naming a linked entry, a multi object or an SDO object, so the display lists
  * them in the order the editor shows.
  *
  * A menu that names a UI template gets .ui_template = "<name>": the display then shows it with the
@@ -54,12 +56,19 @@ import {
   MENU_COLOR_KEYS,
   MENU_DEFAULT_KEYS,
   MENU_PALETTE,
+  SDO_DECIMALS_MAX,
   MenuDefaultKey,
   MenuDefaults,
   MenuNode,
+  MenuSdoObject,
   MenuTree,
   isMultiObject,
+  isSdoDataType,
+  isSdoObject,
   menuNodes,
+  sdoAddress,
+  sdoDataSize,
+  sdoName,
 } from './menu';
 import {
   MetaAddress,
@@ -87,12 +96,16 @@ export interface MenuCResult {
   notes: string[];
 }
 
-/** A linked entry as written into the item table. */
+/** An item as written into the item table: a local linked entry or a remote SDO object. */
 interface ItemRecord {
   address: MetaAddress;
   /** Object index and sub-index, as the object dictionary of the display knows them. */
   index: number;
   sub: number;
+  /** 0 for a local object, or the CANopen node ID of a remote SDO server. */
+  nodeId: number;
+  /** Payload size of a remote numeric value; 0 for local values and variable-length strings. */
+  dataSize: number;
   type: string;
   name: string;
   labels: string[];
@@ -203,11 +216,11 @@ function colorField(key: string): string {
 }
 
 /**
- * The designated initialisers of all color roles of a menu or of the defaults. Every role is written,
+ * The designated initializers of all color roles of a menu or of the defaults. Every role is written,
  * also the ones the file does not set: the display marks those with UI_MENU_COLOR_NONE and follows the
  * next level, and only that way can black (0x000000) be a color of its own.
  */
-function colorInitialisers(colors: MenuDefaults, keys: readonly MenuDefaultKey[], indent: string): string[] {
+function colorInitializers(colors: MenuDefaults, keys: readonly MenuDefaultKey[], indent: string): string[] {
   return keys.map((key) => `${indent}.${colorField(key)} = ${colorConstant(colors[key])},`);
 }
 
@@ -262,6 +275,8 @@ export function writeMenuC(
       address,
       index: address.index,
       sub: address.sub ?? 0,
+      nodeId: 0,
+      dataSize: 0,
       type: dataTypeConstant(source?.dataType),
       name: entry?.name ?? '',
       labels: languages.map((language) => entry ? getText(entry, 'label', language) : ''),
@@ -282,11 +297,70 @@ export function writeMenuC(
     return items.length - 1;
   };
 
-  // the lists of the menus: submenu indices, then the rows of the entries in display order. A multi object
-  // stands among the entries, so a row names either an entry or a multi object
+  /**
+   * Index of a remote item; equal configurations share a record, different labels or formats do not.
+   * Invalid remote rows are omitted: in particular, node ID 0 must never turn into a local OD read.
+   */
+  const sdoItemOf = (sdo: MenuSdoObject): number | null => {
+    const address = sdoAddress(sdo);
+    const labelKey = Object.keys(sdo.labels).sort().map((language) => `${language}:${sdo.labels[language]}`).join('|');
+    const key = ['sdo', sdo.nodeId, address, sdo.dataType, sdo.decimals, labelKey].join('|');
+    const known = itemIndex.get(key);
+    if (known != null) {
+      return known;
+    }
+    let valid = true;
+    if (!Number.isInteger(sdo.nodeId) || sdo.nodeId < 1 || sdo.nodeId > 127) {
+      warnings.push(`${sdoName(sdo)}: invalid CANopen node ID; use 1 to 127. The row is not exported.`);
+      valid = false;
+    }
+    if (!Number.isInteger(sdo.index) || sdo.index <= 0 || sdo.index > 0xffff
+      || !Number.isInteger(sdo.sub) || sdo.sub < 0 || sdo.sub > 0xff) {
+      warnings.push(`${sdoName(sdo)}: invalid remote object address. The row is not exported.`);
+      valid = false;
+    }
+    if (!isSdoDataType(sdo.dataType)) {
+      warnings.push(`${sdoName(sdo)}: unsupported remote data type "${sdo.dataType}". The row is not exported.`);
+      valid = false;
+    }
+    if (!Number.isInteger(sdo.decimals) || sdo.decimals < 0 || sdo.decimals > SDO_DECIMALS_MAX) {
+      warnings.push(`${sdoName(sdo)}: invalid decimal places; use 0 to 9. The row is not exported.`);
+      valid = false;
+    }
+    if (!valid) {
+      return null;
+    }
+    const record: ItemRecord = {
+      address: { index: sdo.index, sub: sdo.sub },
+      index: sdo.index,
+      sub: sdo.sub,
+      nodeId: sdo.nodeId,
+      dataSize: sdoDataSize(sdo.dataType),
+      type: dataTypeConstant(sdo.dataType),
+      name: sdoName(sdo),
+      labels: languages.map((language) => sdo.labels[language] ?? ''),
+      unit: '',
+      multiplier: 1,
+      decimals: sdo.decimals,
+      values: [],
+    };
+    if (!record.labels.some((text) => text)) {
+      warnings.push(`${sdoName(sdo)}: no label in any language, the display shows the technical name. Export again after adding a label.`);
+    }
+    itemIndex.set(key, items.length);
+    items.push(record);
+    return items.length - 1;
+  };
+
+  // the lists of the menus: submenu indices, then the rows of the entries in display order. Multi and SDO
+  // objects stand among the linked entries, so a row names any of the three kinds
   const submenuLists = nodes.map(({ node }) => node.children.map((child) => menuIndex.get(child.id) ?? 0));
   const multis: MultiRecord[] = [];
-  const rowLists = nodes.map(({ node }) => node.entries.map((entry) => {
+  const rowLists = nodes.map(({ node }) => node.entries.map((entry): string | null => {
+    if (isSdoObject(entry)) {
+      const index = sdoItemOf(entry);
+      return index == null ? null : `{ UI_MENU_ROW_SDO, ${index} }`;
+    }
     if (!isMultiObject(entry)) {
       return `{ UI_MENU_ROW_ITEM, ${itemOf(entry)} }`;
     }
@@ -301,19 +375,19 @@ export function writeMenuC(
       warnings.push(`"${node.label}": a multi object shows no object, the display shows its label alone. Export again after adding one.`);
     }
     return `{ UI_MENU_ROW_MULTI, ${index} }`;
-  }));
+  }).filter((row): row is string => row != null));
 
   // the defaults are always written: the roles the file sets, and the palette of the preview for the rest.
   // A menu writes only its own roles, so a display takes the menu first, then these defaults, and its own
   // palette only for a table that has no color at all
   const defaults: MenuDefaults = { ...MENU_PALETTE, ...(meta.menuDefaults ?? {}) };
-  const defaultColors = colorInitialisers(defaults, MENU_DEFAULT_KEYS, '      ');
+  const defaultColors = colorInitializers(defaults, MENU_DEFAULT_KEYS, '      ');
 
   if (!nodes.length) {
     warnings.push('The menu structure is empty; only an empty main menu is exported.');
   }
   if (nodes.length > 0xffff || items.length > 0xffff || multis.length > 0xffff) {
-    warnings.push('The menu structure is too large for the exported tables (more than 65535 menus, entries or multi objects).');
+    warnings.push('The menu structure is too large for the exported tables (more than 65535 menus, entries, multi objects or SDO objects).');
   }
   if (languagesOf(meta).length > MENU_C_LANGUAGE_SLOTS) {
     notes.push(`Only ${MENU_C_LANGUAGE_SLOTS} languages are exported; the others are left out.`);
@@ -384,9 +458,14 @@ export function writeMenuC(
   out.push('/* entries linked in the menus */');
   out.push('static const ui_menu_item_t menu_items[] = {');
   items.forEach((item, position) => {
-    out.push(`    { /* ${formatMetaAddress(item.address)} ${item.name} */`);
+    const comment = item.nodeId !== 0 ? item.name : `${formatMetaAddress(item.address)} ${item.name}`;
+    out.push(`    { /* ${comment} */`);
     out.push(`      .index = 0x${item.index.toString(16).toUpperCase().padStart(4, '0')},`);
     out.push(`      .sub = ${item.sub},`);
+    if (item.nodeId !== 0) {
+      out.push(`      .node_id = ${item.nodeId},`);
+      out.push(`      .data_size = ${item.dataSize},`);
+    }
     out.push(`      .type = ${item.type},`);
     out.push(`      .name = ${cString(item.name)},`);
     out.push(`      .labels = ${languageRow(item.labels)},`);
@@ -422,7 +501,7 @@ export function writeMenuC(
     out.push('');
   }
 
-  out.push('/* the rows of each menu in display order: a linked entry or a multi object */');
+  out.push('/* the rows of each menu in display order: a linked entry, a multi object or an SDO object */');
   nodes.forEach(({ node }, position) => {
     const rows = rowLists[position];
     if (rows.length) {
@@ -467,7 +546,7 @@ export function writeMenuC(
     /* every role is written: a role this menu does not set is UI_MENU_COLOR_NONE and follows the
        defaults, so that black is a color of its own */
     out.push('      .colors = {');
-    out.push(...colorInitialisers(node.colors, MENU_COLOR_KEYS, '        '));
+    out.push(...colorInitializers(node.colors, MENU_COLOR_KEYS, '        '));
     out.push('      },');
     out.push('    },');
   });
@@ -479,7 +558,7 @@ export function writeMenuC(
     out.push('      .anchor = UI_MENU_ANCHOR_LEFT,');
     out.push('      .alignment = UI_MENU_ALIGN_START,');
     out.push('      .colors = {');
-    out.push(...colorInitialisers({}, MENU_COLOR_KEYS, '        '));
+    out.push(...colorInitializers({}, MENU_COLOR_KEYS, '        '));
     out.push('      },');
     out.push('    },');
   }

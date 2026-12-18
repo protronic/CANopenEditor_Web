@@ -11,7 +11,7 @@
 import { Component, ElementRef, computed, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpenDevice, ProjectStore } from '../state/project.store';
-import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes, menuStickyRoot } from '../xdd/menu';
+import { MENU_ROOT_ID, MenuDefaults, MenuNode, findMenu, menuNodes, menuStickyRoot, sdoAddress } from '../xdd/menu';
 import { fallbackOf, languagesOf } from '../xdd/meta';
 import { MenuPreviewPaneComponent, PreviewReveal, PreviewRow } from '../menu-preview-pane/menu-preview-pane.components';
 import { PinEntry } from './pin-entry';
@@ -193,6 +193,9 @@ export class MenuPreviewComponent {
       const count = menuNodes({ root: row.node, maxDepth: 0 }).length - 1;
       const template = row.node.uiTemplate ? `, UI template "${row.node.uiTemplate}"` : '';
       return `${row.name} — submenu with ${count} entr${count === 1 ? 'y' : 'ies'}${template}`;
+    }
+    if (row.sdo) {
+      return `${row.addressText} — node ${row.sdo.nodeId}, ${sdoAddress(row.sdo)}, ${row.sdo.dataType}; no live value in the web preview`;
     }
     return row.dangling ? `${row.addressText} — no entry in the user interface (any more)` : `${row.addressText} — ${row.name}`;
   });

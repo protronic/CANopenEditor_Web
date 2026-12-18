@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { DeviceDocument } from '../model/device';
 import { MenuColorsComponent } from '../menu-colors/menu-colors.components';
 import { MenuMultiComponent } from '../menu-multi/menu-multi.components';
+import { MenuSdoComponent } from '../menu-sdo/menu-sdo.components';
 import { PreviewReveal } from '../menu-preview-pane/menu-preview-pane.components';
 import { MenuPreviewComponent } from '../menu-preview/menu-preview.components';
 import { DialogService } from '../state/dialog.service';
@@ -32,10 +33,12 @@ import {
   MenuMultiObject,
   MenuNode,
   MenuOrientation,
+  MenuSdoObject,
   MenuTree,
   addMenuItems,
   addMenuLink,
   addMultiObject,
+  addSdoObject,
   addSubmenu,
   anchorFor,
   canAddSubmenu,
@@ -45,6 +48,7 @@ import {
   isMenuLink,
   isMenuItem,
   isMultiObject,
+  isSdoObject,
   menuLinkTargets,
   menuDropBand,
   menuDropZone,
@@ -60,6 +64,8 @@ import {
   removeMenu,
   removeMenuEntry,
   setLinkTargetId,
+  sdoAddress,
+  sdoLabel,
 } from '../xdd/menu';
 import {
   MetaAddress,
@@ -75,16 +81,17 @@ interface TreeRow {
   text: string;
 }
 
-/** The floating windows of the tab: the preview, the colors of a menu, the window of a multi object. */
-type WindowKind = 'preview' | 'colors' | 'multi';
+/** The floating windows of the tab: the preview, the colors and the object editor windows. */
+type WindowKind = 'preview' | 'colors' | 'multi' | 'sdo';
 
 /**
- * A row of the object list of a menu: a linked entry of the user interface, or a multi object with the
- * label and the addresses it shows. Both stand in the same list, so they are sorted together.
+ * A row of the object list of a menu: a linked entry, a multi object or a remote SDO object. All stand in
+ * the same list, so they are sorted together.
  */
 type EntryRow =
   | { kind: 'item'; row: ObjectRow }
-  | { kind: 'multi'; multi: MenuMultiObject; label: string; addresses: string };
+  | { kind: 'multi'; multi: MenuMultiObject; label: string; addresses: string }
+  | { kind: 'sdo'; sdo: MenuSdoObject; label: string; address: string };
 
 /** Distance of the floating windows to the edge of the page, in pixels. */
 const WINDOW_MARGIN = 24;
@@ -99,7 +106,7 @@ const WINDOW_GAP = 16;
 @Component({
   selector: 'app-menu-editor',
   standalone: true,
-  imports: [FormsModule, MenuPreviewComponent, MenuColorsComponent, MenuMultiComponent],
+  imports: [FormsModule, MenuPreviewComponent, MenuColorsComponent, MenuMultiComponent, MenuSdoComponent],
   templateUrl: './menu-editor.components.html',
   styleUrl: './menu-editor.components.scss',
 })
@@ -138,10 +145,14 @@ export class MenuEditorComponent {
   readonly revealedKey = signal<string | null>(null);
   /** Multi object the preview clicked last; marked in the object table like a clicked object. */
   readonly revealedMulti = signal<MenuMultiObject | null>(null);
+  /** SDO object the preview clicked last; marked in the object table like a clicked object. */
+  readonly revealedSdo = signal<MenuSdoObject | null>(null);
   /** True while the colors of the selected menu are shown in their own window. */
   readonly colorsOpen = signal(false);
   /** Multi object whose window is open; null while there is none. */
   readonly editingMulti = signal<MenuMultiObject | null>(null);
+  /** SDO object whose window is open; null while there is none. */
+  readonly editingSdo = signal<MenuSdoObject | null>(null);
   /** Positions of the windows; kept here, so they survive closing and opening again. */
   readonly previewX = signal(0);
   readonly previewY = signal(0);
@@ -149,14 +160,18 @@ export class MenuEditorComponent {
   readonly colorsY = signal(0);
   readonly multiX = signal(0);
   readonly multiY = signal(0);
+  readonly sdoX = signal(0);
+  readonly sdoY = signal(0);
   /** True once the user dragged a window: from then on it keeps the place it was put at. */
   previewMoved = false;
   colorsMoved = false;
   multiMoved = false;
+  sdoMoved = false;
   /** False while a window is being placed: it stays hidden until it has its place, so it never jumps. */
   readonly previewPlaced = signal(true);
   readonly colorsPlaced = signal(true);
   readonly multiPlaced = signal(true);
+  readonly sdoPlaced = signal(true);
   /** Size of the previewed display in pixels (default 800 x 480); the screen of the preview has this size. */
   readonly previewWidth = signal(800);
   readonly previewHeight = signal(480);
@@ -197,10 +212,12 @@ export class MenuEditorComponent {
           this.collapsed = new Set<string>();
           this.revealedKey.set(null);
           this.revealedMulti.set(null);
+          this.revealedSdo.set(null);
           this.previewFontSize.set(document?.menuFontSize ?? DEFAULT_MENU_FONT_SIZE);
           this.previewPar.set(document?.menuPar ?? DEFAULT_MENU_PAR);
           this.closePicker();
           this.closeMulti();  /* a window of the old user interface has nothing to show any more */
+          this.closeSdo();
         }
       });
     });
@@ -244,18 +261,15 @@ export class MenuEditorComponent {
       this.selectedId = node.id;
       this.revealedKey.set(null);
       this.revealedMulti.set(null);
+      this.revealedSdo.set(null);
       this.closePicker();
     }
   }
 
   /**
    * A click in the preview: the menu the click happened in becomes the selected menu, with its parents
-   * unfolded, and a clicked object is marked in the object table.
-   */
-  /**
-   * A click in the preview: the menu the click happened in becomes the selected menu, with its parents
-   * unfolded, and a clicked entry is marked in the object table — an object by its address, a multi object
-   * by itself, since it has no address of its own.
+   * unfolded, and a clicked entry is marked in the object table — an object by its address, a multi or SDO
+   * object by itself, since it has no local address of its own.
    */
   revealInEditor(target: PreviewReveal): void {
     const tree = this.tree();
@@ -263,6 +277,7 @@ export class MenuEditorComponent {
       this.selectedId = target.menuId;
       this.revealedKey.set(target.address ? formatMetaAddress(target.address) : null);
       this.revealedMulti.set(target.multi ?? null);
+      this.revealedSdo.set(target.sdo ?? null);
       for (let parent = findMenu(tree, target.menuId)?.parentId ?? null; parent != null;
            parent = findMenu(tree, parent)?.parentId ?? null) {
         this.collapsed.delete(parent);  /* the picked menu has to be visible in the tree */
@@ -380,14 +395,16 @@ export class MenuEditorComponent {
     const below = menuNodes({ root: node, maxDepth: 0 });
     const links = below.reduce((sum, entry) => sum + entry.node.entries.filter(isMenuItem).length, 0);
     const multi = below.reduce((sum, entry) => sum + entry.node.entries.filter(isMultiObject).length, 0);
+    const sdo = below.reduce((sum, entry) => sum + entry.node.entries.filter(isSdoObject).length, 0);
     // links of other menus that point into what is deleted: they keep pointing at nothing afterwards
     const lost = menuNodes(tree).filter((entry) => entry.node.linkTargetId != null
       && below.some((gone) => gone.node.id === entry.node.linkTargetId)).length;
-    if (below.length > 1 || links > 0 || multi > 0 || lost > 0) {
+    if (below.length > 1 || links > 0 || multi > 0 || sdo > 0 || lost > 0) {
       const what = [
         below.length > 1 ? `${below.length - 1} submenu(s)` : '',
         links ? `${links} linked object(s)` : '',
         multi ? `${multi} multi object(s)` : '',
+        sdo ? `${sdo} SDO object(s)` : '',
         lost ? `${lost} link(s) to it` : '',
       ].filter((part) => part).join(' and ');
       if (!(await this.dialogs.confirm(`Delete "${node.label}" with ${what}? The objects stay in the user interface.`, 'Delete menu'))) {
@@ -402,6 +419,10 @@ export class MenuEditorComponent {
       const shown = this.editingMulti();
       if (shown && below.some((entry) => entry.node.entries.includes(shown))) {
         this.closeMulti();  /* its window has nothing to show any more */
+      }
+      const shownSdo = this.editingSdo();
+      if (shownSdo && below.some((entry) => entry.node.entries.includes(shownSdo))) {
+        this.closeSdo();
       }
       this.touch();
     }
@@ -485,6 +506,7 @@ export class MenuEditorComponent {
     if (!this.previewOpen()) {
       this.revealedKey.set(null);  /* a mark of the preview goes away with the window */
       this.revealedMulti.set(null);
+      this.revealedSdo.set(null);
       return;
     }
     if (!this.previewMoved) {
@@ -529,12 +551,46 @@ export class MenuEditorComponent {
     this.editingMulti.set(null);
   }
 
+  /** Adds a remote SDO object to the selected menu and opens its configuration window. */
+  addSdoObject(node: MenuNode): void {
+    const sdo = addSdoObject(node);
+    if (!sdo) {
+      return;
+    }
+    this.touch();
+    this.openSdo(sdo);
+  }
+
+  /** Opens the configuration window of an SDO object. */
+  editSdoObject(sdo: MenuSdoObject): void {
+    this.openSdo(sdo);
+  }
+
+  /** Closes the configuration window of an SDO object. */
+  closeSdo(): void {
+    this.editingSdo.set(null);
+  }
+
+  /** Opens the editor appropriate for a row of the object list. */
+  editRow(row: EntryRow): void {
+    if (row.kind === 'item') {
+      this.edit(row.row);
+    } else if (row.kind === 'multi') {
+      this.editMultiObject(row.multi);
+    } else {
+      this.editSdoObject(row.sdo);
+    }
+  }
+
   /** Removes the entry at a position of the selected menu; a linked entry and the objects stay in the file. */
   removeEntry(node: MenuNode, position: number): void {
     const entry: MenuEntry | undefined = node.entries[position];
     if (removeMenuEntry(node, position)) {
       if (entry && this.editingMulti() === entry) {
         this.closeMulti();  /* its window has nothing to show any more */
+      }
+      if (entry && this.editingSdo() === entry) {
+        this.closeSdo();
       }
       this.touch();
     }
@@ -566,6 +622,15 @@ export class MenuEditorComponent {
     }
   }
 
+  /** Opens the window of an SDO object, at its place if it is opened the first time. */
+  private openSdo(sdo: MenuSdoObject): void {
+    this.editingSdo.set(sdo);
+    if (!this.sdoMoved) {
+      this.sdoPlaced.set(false);
+      this.placeWindow('sdo');
+    }
+  }
+
   /**
    * Puts a window at the bottom left of the page, or — for the colors and the multi objects — next to the
    * window it belongs to. Measured after it is rendered, so its own size is known; the window stays
@@ -584,8 +649,11 @@ export class MenuEditorComponent {
       else if (which === 'colors') {
         this.colorsPlaced.set(true);
       }
-      else {
+      else if (which === 'multi') {
         this.multiPlaced.set(true);
+      }
+      else {
+        this.sdoPlaced.set(true);
       }
     });
   }
@@ -599,7 +667,7 @@ export class MenuEditorComponent {
     const own = element.getBoundingClientRect();
     // the window whose place is taken: the multi objects open below the colors rather than on top of them
     const anchor = which === 'colors' ? this.windowElement('preview')
-      : which === 'multi' ? (this.windowElement('colors') ?? this.windowElement('preview')) : null;
+      : which === 'multi' || which === 'sdo' ? (this.windowElement('colors') ?? this.windowElement('preview')) : null;
     if (anchor == null) {
       const x = WINDOW_MARGIN;
       const y = Math.max(WINDOW_MARGIN, window.innerHeight - own.height - WINDOW_MARGIN);
@@ -611,7 +679,7 @@ export class MenuEditorComponent {
     const rect = anchor.getBoundingClientRect();
     const x = Math.max(WINDOW_MARGIN, Math.min(window.innerWidth - own.width - WINDOW_MARGIN,
                                               rect.right + WINDOW_GAP));
-    const y = which === 'multi' && this.colorsOpen()
+    const y = (which === 'multi' || which === 'sdo') && this.colorsOpen()
       ? Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - own.height - WINDOW_MARGIN, rect.bottom + WINDOW_GAP))
       : Math.max(WINDOW_MARGIN, Math.min(window.innerHeight - own.height - WINDOW_MARGIN, rect.bottom - own.height));
     this.setWindowPosition(which, x, y);
@@ -619,7 +687,9 @@ export class MenuEditorComponent {
 
   /** The element of a floating window, or null while it is closed. */
   private windowElement(which: WindowKind): HTMLElement | null {
-    const selector = which === 'preview' ? '.pv-window' : which === 'colors' ? '.mc-window' : '.mmu-window';
+    const selector = which === 'preview' ? '.pv-window'
+      : which === 'colors' ? '.mc-window'
+        : which === 'multi' ? '.mmu-window' : '.msd-window';
     return this.host.nativeElement.querySelector<HTMLElement>(selector);
   }
 
@@ -632,9 +702,13 @@ export class MenuEditorComponent {
       this.colorsX.set(x);
       this.colorsY.set(y);
     }
-    else {
+    else if (which === 'multi') {
       this.multiX.set(x);
       this.multiY.set(y);
+    }
+    else {
+      this.sdoX.set(x);
+      this.sdoY.set(y);
     }
   }
 
@@ -916,14 +990,19 @@ export class MenuEditorComponent {
     return this.objectCache.rows;
   }
 
-  /** Entries of the selected menu in display order: linked objects and multi objects mixed, as sorted. */
+  /** Entries of the selected menu in display order: linked objects, multi objects and SDO objects mixed. */
   entryRows(): EntryRow[] {
     const meta = this.meta()!;
     const language = this.shownLanguage();
     const fallback = this.fallback();
-    return this.selectedNode().entries.map((entry) => (isMultiObject(entry)
-      ? { kind: 'multi', multi: entry, label: this.multiLabel(entry), addresses: this.multiAddresses(entry) }
-      : { kind: 'item', row: objectRow(meta.document, entry, language, fallback) }));
+    return this.selectedNode().entries.map((entry) => {
+      if (isSdoObject(entry)) {
+        return { kind: 'sdo', sdo: entry, label: sdoLabel(entry, language, fallback), address: sdoAddress(entry) };
+      }
+      return isMultiObject(entry)
+        ? { kind: 'multi', multi: entry, label: this.multiLabel(entry), addresses: this.multiAddresses(entry) }
+        : { kind: 'item', row: objectRow(meta.document, entry, language, fallback) };
+    });
   }
 
   private allMatches(): ObjectRow[] {

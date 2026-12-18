@@ -81,7 +81,7 @@
                     </span>
                   }
                   <span class="mn-text">{{ row.text }}</span>
-                  <small class="mn-count" title="Entries of this menu: linked objects and multi objects">{{ row.node.entries.length }}</small>
+                  <small class="mn-count" title="Entries of this menu: linked objects, multi objects and SDO objects">{{ row.node.entries.length }}</small>
                 </div>
               }
             </div>
@@ -216,9 +216,13 @@
                     </div>
                   }
                 </div>
-                <!-- the button stands at the right end of the search row, beside the matches it does not cover -->
-                <button type="button" class="quiet mn-add-multi" (click)="addMultiObject(node)"
-                        title="Add a row that shows the values of several objects next to a label of its own">Add multi object</button>
+                <!-- the buttons stand at the right end of the search row, beside the matches they do not cover -->
+                <div class="mn-add-actions">
+                  <button type="button" class="quiet mn-add-multi" (click)="addMultiObject(node)"
+                          title="Add a row that shows the values of several objects next to a label of its own">Add multi object</button>
+                  <button type="button" class="quiet mn-add-sdo" (click)="addSdoObject(node)"
+                          title="Add a row whose value is read with SDO from another CANopen node">Add SDO object</button>
+                </div>
               </div>
   
               <div class="mn-scroll">
@@ -229,16 +233,40 @@
                   <tbody>
                     @for (row of entryRows(); track $index; let i = $index) {
                       <tr [class.multi-row]="row.kind === 'multi'"
+                          [class.sdo-row]="row.kind === 'sdo'"
                           [class.dangling]="row.kind === 'item' && row.row.dangling"
                           [class.drop-before]="dropItem?.index === i && !dropItem?.after"
                           [class.drop-after]="dropItem?.index === i && dropItem?.after" [class.dragging]="dragItem === i"
                           [class.mn-revealed]="(row.kind === 'item' && revealedKey() === row.row.key)
-                                              || (row.kind === 'multi' && revealedMulti() === row.multi)"
+                                              || (row.kind === 'multi' && revealedMulti() === row.multi)
+                                              || (row.kind === 'sdo' && revealedSdo() === row.sdo)"
                           draggable="true" title="Drag to change the order"
-                          (dblclick)="row.kind === 'item' ? edit(row.row) : editMultiObject(row.multi)"
+                          (dblclick)="editRow(row)"
                           (dragstart)="onItemDragStart($event, i)" (dragover)="onItemDragOver($event, i)"
                           (drop)="onItemDrop($event, node, i)" (dragend)="endDrag()">
-                        @if (row.kind === 'multi') {
+                        @if (row.kind === 'sdo') {
+                          <!-- a remote SDO object has no local OD entry: the tag names its kind, the name
+                               column carries its label and the remote address with its data type -->
+                          <td title="The display reads this value with SDO from another CANopen node when the menu is opened">
+                            <span class="mn-grip">⠿</span><span class="mn-tag">SDO object</span>
+                          </td>
+                          <td>
+                            <span>{{ row.label }}</span>
+                            <small class="mn-tech">({{ row.sdo.nodeId }}, {{ row.address }}, {{ row.sdo.dataType }})</small>
+                            @if (row.sdo.dataType === 'REAL32' || row.sdo.dataType === 'REAL64') {
+                              <small class="mn-tech">{{ row.sdo.decimals }} decimals</small>
+                            }
+                          </td>
+                          <td class="export-col">
+                            <span class="fw-check" title="Exported into ui_menu_data.c as a remote SDO item">✔</span>
+                          </td>
+                          <td class="mn-actions">
+                            <button type="button" class="quiet" (click)="editSdoObject(row.sdo)"
+                                    title="Edit the label, remote address, data type and decimals" aria-label="Edit SDO object">✎</button>
+                            <button type="button" class="quiet" (click)="removeEntry(node, i)"
+                                    title="Remove the SDO object from this menu" aria-label="Remove SDO object">×</button>
+                          </td>
+                        } @else if (row.kind === 'multi') {
                           <!-- a multi object shows the values of several objects in one row: the address column
                                names what it is, the name column carries its label and the addresses in brackets -->
                           <td title="A multi object shows the values of its objects in one row">
@@ -301,6 +329,13 @@
                         [(x)]="multiX" [(y)]="multiY" (moved)="multiMoved = true"
                         [style.visibility]="multiPlaced() ? 'visible' : 'hidden'" (closed)="closeMulti()"
                         (showMeta)="showMeta.emit()" />
+      }
+
+      @if (editingSdo(); as sdo) {
+        <app-menu-sdo [sdo]="sdo" [device]="device()" [languages]="languages()"
+                      [language]="shownLanguage()" [fallback]="fallback()"
+                      [(x)]="sdoX" [(y)]="sdoY" (moved)="sdoMoved = true"
+                      [style.visibility]="sdoPlaced() ? 'visible' : 'hidden'" (closed)="closeSdo()" />
       }
     } @else {
       <section class="empty">

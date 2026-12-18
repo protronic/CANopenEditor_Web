@@ -91,6 +91,19 @@ CANopenEditor, where it is called meta project).
   and names it in the `rows` of its menu with `UI_MENU_ROW_MULTI`, so the display shows the row where the
   editor put it. A row of a multi object only reads: a click selects it and marks it like an entry, but it
   opens no menu.
+- *Add SDO object* — the button next to *Add multi object* — adds a row whose value is read with an SDO
+  upload from another CANopen node instead of the local object dictionary. Its window edits a label per
+  language, the server *Node ID* (1 to 127), the remote *Index* and *Subindex*, the *Data type*, and the
+  decimal places of REAL32/REAL64 values. Supported types are BOOLEAN, signed and unsigned 8-, 16-, 32-
+  and 64-bit integers, REAL32/REAL64, and VISIBLE_STRING. The row stands in the same object list and is sorted with the
+  other entries by dragging; its address column says *SDO object*, and the name column shows the remote
+  node, address and type. The record is stored in the `items` of its `CO_menu:<id>` property as
+  `"sdo":true` with `nodeId`, `address`, `dataType`, `decimals` and `labels`. The web preview shows the
+  configured row but no live value, because the browser has no CAN bus. *Export C* writes the remote item
+  into `menu_items[]` with `.node_id` and `.data_size`, and names its row with `UI_MENU_ROW_SDO`. An
+  invalid remote configuration is omitted from the C export with a warning. The display queries visible
+  SDO rows once when their menu is opened; a row is read-only. A communication
+  reset invalidates cached values and queues visible rows again.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the
@@ -109,11 +122,13 @@ CANopenEditor, where it is called meta project).
 - *Export C* in the toolbar of the *Menu Structure* tab writes `ui_menu_data.c` for a display firmware
   instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings, the mark for the
   PIN), the texts of the linked entries (labels per language, unit, multiplier, value texts, data type) and
-  the multi objects with their label per language, their addresses and their separator. The
+  the multi objects with their label per language, their addresses and their separator, and the SDO
+  objects with their remote node, address, data type and decimals. The
   tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
-  reads the values from its own object dictionary. A menu names the rows it shows in display order in
-  `rows_*`, each row either a linked entry (`UI_MENU_ROW_ITEM`) or a multi object (`UI_MENU_ROW_MULTI`),
-  so the two stand in the order the tree shows them.
+  reads local values from its own object dictionary and remote values with SDO. A menu names the rows it
+  shows in display order in `rows_*`: a linked entry (`UI_MENU_ROW_ITEM`), a multi object
+  (`UI_MENU_ROW_MULTI`) or an SDO object (`UI_MENU_ROW_SDO`), so all three stand in the order the tree
+  shows them.
   A row of the value table (`ui_menu_value_t`) carries the value, its texts per language and `blank`; the
   flag is written for every row (`false` where the value is not marked), so an export says what it means.
   The data table also carries `.par`, the pixel aspect ratio of the display (`1.0f` for square pixels).

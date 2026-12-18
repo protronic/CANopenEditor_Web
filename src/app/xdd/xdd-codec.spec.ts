@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry, findObject, hex4 } from '../model/device';
 import { addMapping, addPdo, pdoSlots, setMappingEntry, setPdoField } from './pdo';
+import { addSdoObject, createMenuTree, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId, setSdoObjectLabel, setSdoSub } from './menu';
 import { readFixture } from './spec-fixtures';
 import { XddFormatError, parseXdd, writeXdd } from './xdd-codec';
 
@@ -243,5 +244,22 @@ describe('writeXdd', () => {
     const without = writeXdd(parsed, new Date('2026-11-03T10:00:00Z'));
     expect(without).not.toContain('ExportMinValToC');
     expect(without).not.toContain('ExportMaxValToC');
+  });
+
+  it('round-trips an SDO object through the XUI menu properties', () => {
+    const document = createEmptyDocument();
+    const menu = createMenuTree();
+    const sdo = addSdoObject(menu.root)!;
+    setSdoObjectLabel(sdo, 'de', 'Fernwert');
+    setSdoObjectLabel(sdo, 'en', 'Remote value');
+    setSdoNodeId(sdo, 42);
+    setSdoIndex(sdo, 0x3456);
+    setSdoSub(sdo, 2);
+    setSdoDataType(sdo, 'REAL32');
+    setSdoDecimals(sdo, 3);
+    document.menu = menu;
+
+    const parsed = parseXdd(writeXdd(document, new Date('2026-11-03T10:00:00Z')));
+    expect(parsed.menu?.root.entries).toEqual([sdo]);
   });
 });

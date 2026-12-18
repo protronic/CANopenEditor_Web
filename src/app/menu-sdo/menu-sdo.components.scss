@@ -1,0 +1,33 @@
+
+    .msd-window { position: fixed; z-index: 40; width: 36rem; max-width: calc(100vw - 2rem);
+      max-height: calc(100vh - 2rem); display: flex; flex-direction: column;
+      border: 1px solid var(--line); border-radius: 8px; background: white;
+      box-shadow: 0 12px 32px rgb(28 36 34 / 28%); overflow: hidden; user-select: none; -webkit-user-select: none; }
+    .msd-titlebar { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; background: #efe9de;
+      border-bottom: 1px solid var(--line); cursor: move; touch-action: none; }
+    .msd-title { flex: none; font-size: 0.8rem; font-weight: 600; }
+    .msd-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 0.78rem; color: var(--muted); }
+    .msd-close { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 4px;
+      background: transparent; font-size: 1rem; line-height: 1; color: var(--muted); cursor: pointer; }
+    .msd-close:hover { background: rgb(141 47 47 / 12%); color: var(--danger); }
+    .msd-body { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.6rem; overflow: auto; }
+    .msd-labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem; }
+    .msd-lang { display: flex; flex-direction: row; min-width: 0; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 4px; background: white; }
+    .msd-lang:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgb(15 110 107 / 18%); }
+    .msd-lang span { flex: none; width: 2.1rem; display: flex; justify-content: center; align-items: center;
+      font-size: 0.7rem; font-weight: 600; color: var(--muted); background: #f3efe6;
+      border-right: 1px solid var(--line); border-radius: 3px 0 0 3px; }
+    .msd-lang.fallback span { color: var(--teal); }
+    .msd-lang input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent;
+      padding: 0.25rem 0.45rem; font-size: 0.86rem; outline: none; }
+    .msd-lang ::placeholder { color: #a9a294; font-style: italic; }
+    .msd-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
+    .msd-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; font-size: 0.75rem; color: var(--muted); }
+    /* the monospace index and the numeric fields must have the same outer height and baseline */
+    .msd-field input, .msd-field select { width: 100%; min-width: 0; height: 1.7rem; margin: 0;
+      padding: 0.3rem 0.4rem; font-size: 0.82rem; line-height: 1rem; }
+    .msd-field .msd-index { font-family: var(--mono); }
+    .msd-error { margin: 0; font-size: 0.75rem; color: var(--danger); }
+    .msd-hint { margin: 0; font-size: 0.72rem; line-height: 1.35; color: var(--muted); }
