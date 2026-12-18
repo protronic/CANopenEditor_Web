@@ -157,7 +157,7 @@ export class MenuEditorComponent {
   readonly previewPlaced = signal(true);
   readonly colorsPlaced = signal(true);
   readonly multiPlaced = signal(true);
-  /** Size of the preview window in pixels (default 800 x 480). */
+  /** Size of the previewed display in pixels (default 800 x 480); the screen of the preview has this size. */
   readonly previewWidth = signal(800);
   readonly previewHeight = signal(480);
   /** Font size of the preview window in pixels. */

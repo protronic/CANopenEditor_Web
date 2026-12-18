@@ -1,9 +1,9 @@
 
     .pv-window { position: fixed; z-index: 40; display: flex; flex-direction: column;
-      /* the frame is par times as wide as the screen plus its margins: the screen keeps the width the
-         window gave it at par 1 and is drawn scaleX(par) wider, so a pixel that is not square shows and
-         nothing moves at par 1 */
-      width: calc((var(--pv-w, 800px) - 0.9rem) * var(--pv-par, 1) + 0.9rem);
+      /* the screen has the size of the display in pixels and is drawn scaleX(par) wider, so a pixel that is
+         not square shows: the frame is par times as wide as the screen plus its margins and the 2 px of its
+         own border; the title bar and the status line add their height above and below the screen */
+      width: calc(var(--pv-w, 800px) * var(--pv-par, 1) + 0.9rem + 2px);
       border: 1px solid var(--line); border-radius: 8px;
       background: var(--panel); box-shadow: 0 12px 32px rgb(28 36 34 / 28%); overflow: hidden; user-select: none; -webkit-user-select: none; }
     .pv-titlebar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.4rem; padding: 0.3rem 0.5rem; background: #efe9de;
@@ -25,8 +25,9 @@
       --pv-line: rgb(28 36 34 / 15%);
       --pv-row-line-base: rgb(28 36 34 / 8%); --pv-sticky-line-base: rgb(28 36 34 / 15%);
       --pv-hover: rgb(28 36 34 / 8%); --pv-frame: #cfc7b6;
-      flex: 1; min-height: 0; margin: 0.45rem; display: flex; flex-direction: column;
-      width: calc(var(--pv-w, 800px) - 0.9rem); transform: scaleX(var(--pv-par, 1)); transform-origin: left top;
+      flex: none; margin: 0.45rem; display: flex; flex-direction: column;
+      width: var(--pv-w, 800px); height: var(--pv-h, 480px);
+      transform: scaleX(var(--pv-par, 1)); transform-origin: left top;
       background: var(--pv-bg); color: var(--pv-ink); border: 2px solid var(--pv-frame); border-radius: 6px; overflow: hidden; }
     .pv-head { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--pv-line);
       background: var(--pv-head-bg); }

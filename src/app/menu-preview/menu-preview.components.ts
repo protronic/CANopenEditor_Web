@@ -70,12 +70,15 @@ export class MenuPreviewComponent {
   /**
    * Font size of the pad of the PIN. Its keys fill the display in fractions — four rows the height, three
    * columns the share of the width — so this only decides how large the digits, the field and the title
-   * around them are: about eleven em of keys fit the pad, and the window spends the rest on the title bar,
-   * the head with the path and the status line. The estimate keeps the keys in proportion at any size of
-   * the window; a wrong guess only makes the digits a little smaller or larger, it never pushes them out.
+   * around them are: about eleven em of keys fit the pad, and the screen spends the rest on the head with
+   * the path. The estimate keeps the keys in proportion at any size of the display; a wrong guess only
+   * makes the digits a little smaller or larger, it never pushes them out.
    */
   readonly pinFontSize = computed(() => {
-    const height = this.height() - 124 - this.fontSize() * 1.3;
+    /* the pad fills the screen below the head: the head takes its padding and one line of the path, the pad
+       keeps 0.9rem of padding above and below. The title bar and the status line are outside the screen,
+       so they do not reduce the height the pad has. */
+    const height = this.height() - 42 - this.fontSize() * 1.3;
     const width = this.width() * 0.4;
     return Math.max(6, Math.floor(Math.min(height / 11.2, width / 11)));
   });
@@ -84,7 +87,8 @@ export class MenuPreviewComponent {
   readonly y = model(0);
   /** Emitted when the user drags the window; from then on it keeps the place it was put at. */
   readonly moved = output<void>();
-  /** Size of the preview window in pixels; set from the Menu Structure tab. */
+  /** Size of the display in pixels; set from the Menu Structure tab. The screen of the preview has this
+      size and is drawn scaleX(par) wider, the title bar and the status line are added around it. */
   readonly width = model(800);
   readonly height = model(480);
   /**

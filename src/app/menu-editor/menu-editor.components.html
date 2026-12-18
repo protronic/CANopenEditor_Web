@@ -13,7 +13,7 @@
               @for (l of languages(); track l) { <option [value]="l">{{ l }}</option> }
             </select>
           </label>
-          <label class="mn-inline" title="Size of the preview window in pixels">Display size
+          <label class="mn-inline" title="Size of the display in pixels: the screen of the preview has this size, the title bar and the status line are added around it">Display size
             <input class="mn-size" type="number" min="200" max="4000" [ngModel]="previewWidth()" (ngModelChange)="setPreviewWidth($event)"
                    aria-label="Preview width in pixels" />
             <span aria-hidden="true">x</span>
