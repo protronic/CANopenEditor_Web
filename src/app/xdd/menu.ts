@@ -16,7 +16,7 @@
  * firmware (meta.c / meta.h).
  */
 
-import type { DataTypeName, DeviceDocument } from '../model/device';
+import type { AccessType, DataTypeName, DeviceDocument, OdEntry } from '../model/device';
 import { MetaAddress, entryAt, formatMetaAddress, isComplex, parseMetaAddress, sameAddress } from './meta';
 
 export const MENU_ROOT_ID = '0';
@@ -341,8 +341,13 @@ export interface MenuSdoObject {
   sdo: true;
   /** Label of the row per language; the technical SDO name is the fallback. */
   labels: Record<string, string>;
-  /** CANopen node ID of the SDO server, 1 to 127. */
+  /** Fixed CANopen node ID, 1 to 127; retained for older editors while a source is set, not a runtime fallback. */
   nodeId: number;
+  /**
+   * Local object the node ID is read from when an SDO request starts (a readable UNSIGNED8 VAR or
+   * ARRAY/RECORD sub entry, a VAR normalized to sub 0); undefined: the fixed nodeId applies.
+   */
+  nodeIdObject?: MetaAddress;
   /** Object index in the remote object dictionary. */
   index: number;
   /** Sub-index in the remote object dictionary. */
@@ -358,9 +363,52 @@ export function sdoAddress(sdo: MenuSdoObject): string {
   return formatMetaAddress({ index: sdo.index, sub: sdo.sub });
 }
 
+/** Node ID of a remote row as shown: the fixed decimal ID, or @0x... when a local object supplies it. */
+export function sdoNodeIdText(sdo: MenuSdoObject): string {
+  return sdo.nodeIdObject ? `@${formatMetaAddress(sdo.nodeIdObject)}` : String(sdo.nodeId);
+}
+
 /** Technical name of a remote row, used where no label exists. */
 export function sdoName(sdo: MenuSdoObject): string {
-  return `SDO ${sdo.nodeId} ${sdoAddress(sdo)}`;
+  return `SDO ${sdoNodeIdText(sdo)} ${sdoAddress(sdo)}`;
+}
+
+/** Access types an SDO upload can read; write-only, noAccess and unknown entries cannot supply a node ID. */
+const READABLE_ACCESS: readonly AccessType[] = ['const', 'read', 'readWrite', 'readWriteInput', 'readWriteOutput'];
+
+/**
+ * True if the address can supply the node ID of an SDO object: a readable UNSIGNED8 VAR or a sub entry
+ * of an ARRAY/RECORD. Missing entries, other data types, write-only entries and a complex parent itself
+ * (an ARRAY/RECORD without sub-index) are rejected; a VAR address without sub-index means its sub 0.
+ */
+export function isSdoNodeIdSource(document: DeviceDocument, address: MetaAddress): boolean {
+  const object = document.objects.find((entry) => entry.index === address.index);
+  if (!object || (address.sub == null && isComplex(object))) {
+    return false;
+  }
+  const entry: OdEntry | null = entryAt(document, address);
+  return !!entry && entry.dataType === 'UNSIGNED8' && READABLE_ACCESS.includes(entry.access);
+}
+
+/**
+ * Sets the local object the node ID is read from; null clears it, so the fixed nodeId applies again.
+ * Otherwise the address is validated with isSdoNodeIdSource and a VAR address is normalized to sub 0;
+ * false when the address is no valid source or no document is given to validate it against.
+ */
+export function setSdoNodeIdObject(sdo: MenuSdoObject, address: MetaAddress | null, meta?: DeviceDocument): boolean {
+  if (address == null) {
+    delete sdo.nodeIdObject;
+    return true;
+  }
+  if (!meta) {
+    return false;
+  }
+  const normalized = itemAddress(meta, address);
+  if (!isSdoNodeIdSource(meta, normalized)) {
+    return false;
+  }
+  sdo.nodeIdObject = normalized;
+  return true;
 }
 
 /** Label of a remote row in the shown language, its fallback, or its technical name. */
@@ -981,7 +1029,7 @@ function storedLabels(labels: Record<string, string>): Record<string, string> | 
 /** One entry of a menu as stored: a linked address, or a multi/SDO object as a record of its own. */
 function storedEntry(entry: MenuEntry, meta: DeviceDocument): string | Record<string, unknown> {
   if (isSdoObject(entry)) {
-    return storedSdoObject(entry);
+    return storedSdoObject(entry, meta);
   }
   return isMultiObject(entry) ? storedMultiObject(entry, meta) : itemRef(meta, entry);
 }
@@ -996,11 +1044,16 @@ function storedMultiObject(multi: MenuMultiObject, meta: DeviceDocument): Record
   };
 }
 
-/** An SDO object as stored: its server, remote address, data type, decimals and labels. */
-function storedSdoObject(sdo: MenuSdoObject): Record<string, unknown> {
+/**
+ * An SDO object as stored: its server, remote address, data type, decimals and labels. The optional node
+ * ID source is written as an address string with the same VAR/sub entry normalization as a linked entry;
+ * without a source the record stays as it was, so older files remain unchanged.
+ */
+function storedSdoObject(sdo: MenuSdoObject, meta: DeviceDocument): Record<string, unknown> {
   return {
     sdo: true,
     nodeId: sdo.nodeId,
+    nodeIdObject: sdo.nodeIdObject ? itemRef(meta, sdo.nodeIdObject) : undefined,
     address: sdoAddress(sdo),
     dataType: sdo.dataType,
     decimals: sdo.decimals,
@@ -1077,13 +1130,18 @@ function readMultiObject(value: unknown, meta: DeviceDocument): MenuMultiObject 
 /**
  * Reads one stored SDO object. An unreadable or invalid address drops the record; missing or invalid
  * scalar fields receive their defaults. A stored data type is preserved even when it is no longer offered,
- * so the export can report it instead of silently reading the remote value with another type.
+ * so the export can report it instead of silently reading the remote value with another type. A parseable
+ * node ID source is kept even when it dangles or has the wrong type, so the export can warn about it;
+ * only malformed source data falls back to the fixed node ID.
  */
-function readSdoObject(value: unknown): MenuSdoObject | undefined {
+function readSdoObject(value: unknown, meta: DeviceDocument): MenuSdoObject | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
-  const data = value as { sdo?: unknown; nodeId?: unknown; address?: unknown; dataType?: unknown; decimals?: unknown; labels?: unknown };
+  const data = value as {
+    sdo?: unknown; nodeId?: unknown; nodeIdObject?: unknown;
+    address?: unknown; dataType?: unknown; decimals?: unknown; labels?: unknown;
+  };
   if (data.sdo !== true || typeof data.address !== 'string') {
     return undefined;
   }
@@ -1102,6 +1160,13 @@ function readSdoObject(value: unknown): MenuSdoObject | undefined {
   const node = Number(data.nodeId);
   const nodeId = Number.isInteger(node) && node >= SDO_NODE_ID_MIN && node <= SDO_NODE_ID_MAX
     ? node : SDO_NODE_ID_MIN;
+  let nodeIdObject: MetaAddress | undefined;
+  if (data.nodeIdObject != null) {
+    const source = typeof data.nodeIdObject === 'string' ? parseMetaAddress(data.nodeIdObject) : null;
+    if (source && source.index > 0) {
+      nodeIdObject = itemAddress(meta, source);
+    }
+  }
   const dataType: DataTypeName = typeof data.dataType === 'string'
     ? data.dataType as DataTypeName : 'UNSIGNED16';
   const decimalValue = Number(data.decimals);
@@ -1111,6 +1176,7 @@ function readSdoObject(value: unknown): MenuSdoObject | undefined {
     sdo: true,
     labels,
     nodeId,
+    ...(nodeIdObject ? { nodeIdObject } : {}),
     index: address.index,
     sub: address.sub ?? 0,
     dataType,
@@ -1128,7 +1194,7 @@ function readEntry(value: unknown, meta: DeviceDocument): MenuEntry | undefined 
     return address ? itemAddress(meta, address) : undefined;
   }
   if (value && typeof value === 'object' && (value as { sdo?: unknown }).sdo === true) {
-    return readSdoObject(value);
+    return readSdoObject(value, meta);
   }
   return readMultiObject(value, meta);
 }

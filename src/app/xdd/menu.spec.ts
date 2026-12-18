@@ -6,6 +6,7 @@ import {
   MENU_ROOT_ID,
   MULTI_SEPARATOR_MAX_LENGTH,
   SDO_DATA_TYPES,
+  MenuSdoObject,
   addMenuItems,
   addMenuLink,
   addMultiObject,
@@ -24,6 +25,7 @@ import {
   isMenuLink,
   isMultiObject,
   isSdoDataType,
+  isSdoNodeIdSource,
   isSdoObject,
   menuChildToward,
   menuDropZone,
@@ -50,9 +52,12 @@ import {
   setSdoDecimals,
   setSdoIndex,
   setSdoNodeId,
+  setSdoNodeIdObject,
   setSdoObjectLabel,
   setSdoSub,
   sdoDataSize,
+  sdoName,
+  sdoNodeIdText,
 } from './menu';
 
 function metaDocument() {
@@ -64,6 +69,27 @@ function metaDocument() {
       name: 'Limits',
       objectType: 'RECORD',
       subObjects: [createEntry({ index: 0x2100, subIndex: 0, name: 'Count' }), createEntry({ index: 0x2100, subIndex: 1, name: 'Low' })],
+    }),
+  );
+  return document;
+}
+
+/** User interface with the objects a node ID source can (or cannot) be read from. */
+function sourceDocument() {
+  const document = createEmptyDocument();
+  document.objects.push(
+    createEntry({ index: 0x2200, name: 'NodeId', dataType: 'UNSIGNED8' }),
+    createEntry({ index: 0x2201, name: 'NodeIdWriteOnly', dataType: 'UNSIGNED8', access: 'write' }),
+    createEntry({ index: 0x2202, name: 'NodeIdWide', dataType: 'UNSIGNED16' }),
+    createEntry({
+      index: 0x2300,
+      name: 'Sources',
+      objectType: 'RECORD',
+      subObjects: [
+        createEntry({ index: 0x2300, subIndex: 0, name: 'Count', dataType: 'UNSIGNED8' }),
+        createEntry({ index: 0x2300, subIndex: 1, name: 'NodeIdSub', dataType: 'UNSIGNED8' }),
+        createEntry({ index: 0x2300, subIndex: 2, name: 'Wide', dataType: 'UNSIGNED16' }),
+      ],
     }),
   );
   return document;
@@ -464,6 +490,110 @@ describe('menu structure', () => {
       items: [{ sdo: true, nodeId: 42, address: '0x3456:02', dataType: 'INTEGER24', decimals: 0, labels: {} }],
     })]], metaDocument())!;
     expect(read.root.entries[0]).toMatchObject({ sdo: true, dataType: 'INTEGER24' });
+  });
+
+  it('sets a node ID source from a readable UNSIGNED8 VAR or sub entry and normalizes a VAR to sub 0', () => {
+    const meta = sourceDocument();
+    const sdo = addSdoObject(createMenuTree().root)!;
+    setSdoNodeId(sdo, 42);
+
+    expect(setSdoNodeIdObject(sdo, { index: 0x2200, sub: null }, meta)).toBe(true);
+    expect(sdo.nodeIdObject).toEqual({ index: 0x2200, sub: 0 });
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: 1 }, meta)).toBe(true);
+    expect(sdo.nodeIdObject).toEqual({ index: 0x2300, sub: 1 });
+    // sub-index 0 of a RECORD is a sub entry like any other
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: 0 }, meta)).toBe(true);
+    expect(sdo.nodeIdObject).toEqual({ index: 0x2300, sub: 0 });
+
+    // null clears only the source; the fixed node ID is retained for older editors
+    expect(setSdoNodeIdObject(sdo, null)).toBe(true);
+    expect(sdo.nodeIdObject).toBeUndefined();
+    expect(sdo.nodeId).toBe(42);
+  });
+
+  it('rejects a node ID source that is missing, no readable UNSIGNED8 or a complex parent', () => {
+    const meta = sourceDocument();
+    const sdo = addSdoObject(createMenuTree().root)!;
+    expect(setSdoNodeIdObject(sdo, { index: 0x2202, sub: null }, meta)).toBe(false); // UNSIGNED16 VAR
+    expect(setSdoNodeIdObject(sdo, { index: 0x2201, sub: 0 }, meta)).toBe(false); // write-only
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: 2 }, meta)).toBe(false); // UNSIGNED16 sub entry
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: null }, meta)).toBe(false); // the RECORD itself
+    expect(setSdoNodeIdObject(sdo, { index: 0x2999, sub: 0 }, meta)).toBe(false); // missing entry
+    expect(setSdoNodeIdObject(sdo, { index: 0x2200, sub: 1 }, meta)).toBe(false); // no such sub of a VAR
+    expect(setSdoNodeIdObject(sdo, { index: 0x2200, sub: 0 })).toBe(false); // no document to validate against
+    expect(sdo.nodeIdObject).toBeUndefined();
+
+    // the centralized helper agrees, and a VAR address without sub-index means its sub 0
+    expect(isSdoNodeIdSource(meta, { index: 0x2200, sub: null })).toBe(true);
+    expect(isSdoNodeIdSource(meta, { index: 0x2200, sub: 0 })).toBe(true);
+    expect(isSdoNodeIdSource(meta, { index: 0x2300, sub: 1 })).toBe(true);
+    expect(isSdoNodeIdSource(meta, { index: 0x2300, sub: null })).toBe(false);
+    expect(isSdoNodeIdSource(meta, { index: 0x2201, sub: 0 })).toBe(false);
+    expect(isSdoNodeIdSource(meta, { index: 0x2202, sub: 0 })).toBe(false);
+    expect(isSdoNodeIdSource(meta, { index: 0x2999, sub: 0 })).toBe(false);
+  });
+
+  it('shows the node ID as fixed decimal or @0x... source in the text and the technical name', () => {
+    const meta = sourceDocument();
+    const sdo = addSdoObject(createMenuTree().root)!;
+    setSdoNodeId(sdo, 42);
+    expect(sdoNodeIdText(sdo)).toBe('42');
+    expect(sdoName(sdo)).toBe('SDO 42 0x2000:00');
+
+    setSdoNodeIdObject(sdo, { index: 0x2200, sub: null }, meta);
+    expect(sdoNodeIdText(sdo)).toBe('@0x2200:00');
+    expect(sdoName(sdo)).toBe('SDO @0x2200:00 0x2000:00');
+    setSdoNodeIdObject(sdo, { index: 0x2300, sub: 1 }, meta);
+    expect(sdoNodeIdText(sdo)).toBe('@0x2300:01');
+    expect(sdoName(sdo)).toBe('SDO @0x2300:01 0x2000:00');
+  });
+
+  it('stores a node ID source as an address string and reads it back normalized', () => {
+    const meta = sourceDocument();
+    const tree = createMenuTree();
+    const sdo = addSdoObject(tree.root)!;
+    setSdoNodeId(sdo, 42);
+    setSdoNodeIdObject(sdo, { index: 0x2200, sub: null }, meta);
+
+    const stored = JSON.parse(menuProperties(tree, meta).find(([name]) => name === 'CO_menu:0')![1]);
+    // a VAR is written without sub-index, with the same normalization as a linked entry
+    expect(stored.items[0].nodeIdObject).toBe('0x2200');
+    expect(stored.items[0].nodeId).toBe(42);
+    expect(readMenuProperties(menuProperties(tree, meta), meta)!.root.entries).toEqual([sdo]);
+
+    // a sub entry keeps its sub-index
+    setSdoNodeIdObject(sdo, { index: 0x2300, sub: 1 }, meta);
+    const storedSub = JSON.parse(menuProperties(tree, meta).find(([name]) => name === 'CO_menu:0')![1]);
+    expect(storedSub.items[0].nodeIdObject).toBe('0x2300:01');
+    expect(readMenuProperties(menuProperties(tree, meta), meta)!.root.entries).toEqual([sdo]);
+
+    // without a source the record stays as it was, so older files remain unchanged
+    setSdoNodeIdObject(sdo, null);
+    const storedFixed = JSON.parse(menuProperties(tree, meta).find(([name]) => name === 'CO_menu:0')![1]);
+    expect(storedFixed.items[0]).not.toHaveProperty('nodeIdObject');
+    expect(readMenuProperties(menuProperties(tree, meta), meta)!.root.entries).toEqual([sdo]);
+  });
+
+  it('keeps a parseable dangling or wrong-type source for the export to warn; malformed data falls back to fixed', () => {
+    const meta = sourceDocument();
+    const read = (nodeIdObject: unknown): MenuSdoObject => readMenuProperties([['CO_menu:0', JSON.stringify({
+      parentId: null,
+      label: 'Mainmenu',
+      items: [{ sdo: true, nodeId: 42, nodeIdObject, address: '0x3456:02', dataType: 'UNSIGNED16', decimals: 0, labels: {} }],
+    })]], meta)!.root.entries[0] as MenuSdoObject;
+
+    // parseable sources are kept even when they dangle or have the wrong type, normalized like a linked address
+    expect(read('0x2999').nodeIdObject).toEqual({ index: 0x2999, sub: null }); // missing entry
+    expect(read('0x2202').nodeIdObject).toEqual({ index: 0x2202, sub: 0 }); // UNSIGNED16 VAR
+    expect(read('0x2300').nodeIdObject).toEqual({ index: 0x2300, sub: null }); // the RECORD itself
+    expect(read('0x2300:02').nodeIdObject).toEqual({ index: 0x2300, sub: 2 }); // UNSIGNED16 sub entry
+
+    // malformed source data falls back to the fixed node ID
+    for (const malformed of [42, 'junk', '0x0000', '', null, undefined]) {
+      const entry = read(malformed);
+      expect(entry.nodeIdObject).toBeUndefined();
+      expect(entry.nodeId).toBe(42);
+    }
   });
 
   it('reads a multi object that stood apart in an older file and corrects what it cannot use', () => {

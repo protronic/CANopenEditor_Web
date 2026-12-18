@@ -11,7 +11,9 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry } from '../model/device';
 import { MENU_ROOT_ID, addMenuItems, addMenuLink, addMultiObject, addMultiObjectItems, addSdoObject, addSubmenu, createMenuTree,
-  setMultiObjectLabel, setMultiObjectSeparator, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId, setSdoObjectLabel, setSdoSub } from './menu';
+  setMultiObjectLabel, setMultiObjectSeparator, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId, setSdoNodeIdObject,
+  setSdoObjectLabel, setSdoSub } from './menu';
+import { MetaAddress, formatMetaAddress } from './meta';
 import { writeMenuC } from './menu-c';
 
 /** User interface with two languages and a few texts, as the Localization tab creates it. */
@@ -216,7 +218,98 @@ describe('C export of the menu structure', () => {
     expect(content).toContain('.decimals = 3,');
     expect(content).toContain('{ UI_MENU_ROW_SDO, 1 }');
     expect(content.match(/\.node_id = /g)).toHaveLength(1);
+    // a fixed node ID exports exactly as before, without the source fields
+    expect(content).not.toContain('UI_MENU_NODE_ID_FROM_OD');
+    expect(content).not.toContain('.node_id_index');
+    expect(content).not.toContain('.node_id_sub');
     expect(warnings).not.toContainEqual(expect.stringContaining('SDO 42'));
+  });
+
+  it('writes a node ID source as UI_MENU_NODE_ID_FROM_OD with the source address', () => {
+    const document = metaDocument();
+    document.objects.push(createEntry({ index: 0x2200, name: 'NodeId', dataType: 'UNSIGNED8' }));
+    const menu = tree();
+    const sdo = addSdoObject(menu.root)!;
+    setSdoObjectLabel(sdo, 'de', 'Fernwert');
+    setSdoNodeId(sdo, 42);
+    setSdoIndex(sdo, 0x3456);
+    setSdoSub(sdo, 2);
+    setSdoNodeIdObject(sdo, { index: 0x2200, sub: null }, document);
+
+    const { content, warnings } = writeMenuC(document, null, menu);
+    expect(content).toContain('.node_id = UI_MENU_NODE_ID_FROM_OD,');
+    expect(content).toContain('.node_id_index = 0x2200,');
+    expect(content).toContain('.node_id_sub = 0,');
+    expect(content).toContain('.data_size = 2,'); // UNSIGNED16 payload of the remote value
+    expect(content).toContain('.name = "SDO @0x2200:00 0x3456:02",');
+    expect(content).not.toContain('.node_id = 42,');
+    // only the SDO item carries the three fields; the local items of the tree emit none of them
+    expect(content.match(/\.node_id/g)).toHaveLength(3);
+    expect(warnings).not.toContainEqual(expect.stringContaining('node ID source'));
+
+    // a sub entry source keeps its sub-index and is validated against the object dictionary when one is open
+    const od = createEmptyDocument();
+    od.objects.push(createEntry({
+      index: 0x2300,
+      name: 'Sources',
+      objectType: 'RECORD',
+      subObjects: [createEntry({ index: 0x2300, subIndex: 1, name: 'NodeIdSub', dataType: 'UNSIGNED8' })],
+    }));
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: 1 }, od)).toBe(true);
+    const fromOd = writeMenuC(document, od, menu);
+    expect(fromOd.content).toContain('.node_id = UI_MENU_NODE_ID_FROM_OD,');
+    expect(fromOd.content).toContain('.node_id_index = 0x2300,');
+    expect(fromOd.content).toContain('.node_id_sub = 1,');
+    expect(fromOd.warnings).not.toContainEqual(expect.stringContaining('node ID source'));
+  });
+
+  it('omits a row whose node ID source is missing, no readable UNSIGNED8 or a complex parent', () => {
+    const document = metaDocument();
+    document.objects.push(createEntry({ index: 0x2201, name: 'NodeIdWriteOnly', dataType: 'UNSIGNED8', access: 'write' }));
+    const cases: MetaAddress[] = [
+      { index: 0x2999, sub: 0 }, // missing entry
+      { index: 0x2100, sub: 0 }, // INTEGER16 VAR
+      { index: 0x2201, sub: 0 }, // write-only UNSIGNED8
+      { index: 0x2000, sub: null }, // the ARRAY itself, not one of its sub entries
+      { index: 0x2000, sub: 1 }, // BOOLEAN sub entry
+    ];
+    for (const address of cases) {
+      const menu = tree();
+      const sdo = addSdoObject(menu.root)!;
+      // as read from a file: a parseable source is kept even when it is invalid
+      sdo.nodeIdObject = address;
+      const { content, warnings } = writeMenuC(document, null, menu);
+      expect(warnings.join(' ')).toContain(`node ID source ${formatMetaAddress(address)}`);
+      expect(content).not.toContain('UI_MENU_ROW_SDO');
+      expect(content).not.toContain('.node_id');
+    }
+  });
+
+  it('deduplicates remote items by their node ID source as well', () => {
+    const document = metaDocument();
+    document.objects.push(
+      createEntry({ index: 0x2200, name: 'NodeIdA', dataType: 'UNSIGNED8' }),
+      createEntry({ index: 0x2201, name: 'NodeIdB', dataType: 'UNSIGNED8' }),
+    );
+    const menu = createMenuTree();
+    const first = addSdoObject(menu.root)!;
+    setSdoNodeId(first, 42);
+    setSdoNodeIdObject(first, { index: 0x2200, sub: 0 }, document);
+    const second = addSdoObject(menu.root)!;
+    setSdoNodeId(second, 42);
+    setSdoNodeIdObject(second, { index: 0x2201, sub: 0 }, document);
+    // an equal configuration shares its record with the first row
+    const third = addSdoObject(menu.root)!;
+    setSdoNodeId(third, 42);
+    setSdoNodeIdObject(third, { index: 0x2200, sub: 0 }, document);
+
+    const { content } = writeMenuC(document, null, menu);
+    expect(content.match(/\.node_id = UI_MENU_NODE_ID_FROM_OD,/g)).toHaveLength(2);
+    expect(content).toContain('.node_id_index = 0x2200,');
+    expect(content).toContain('.node_id_index = 0x2201,');
+    // three rows name the two shared items
+    expect(content.match(/UI_MENU_ROW_SDO/g)).toHaveLength(3);
+    expect(content).toContain('{ UI_MENU_ROW_SDO, 0 }, { UI_MENU_ROW_SDO, 1 }, { UI_MENU_ROW_SDO, 0 }');
   });
 
   it('reports an invalid SDO configuration instead of hiding it', () => {

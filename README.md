@@ -95,15 +95,26 @@ CANopenEditor, where it is called meta project).
   upload from another CANopen node instead of the local object dictionary. Its window edits a label per
   language, the server *Node ID* (1 to 127), the remote *Index* and *Subindex*, the *Data type*, and the
   decimal places of REAL32/REAL64 values. Supported types are BOOLEAN, signed and unsigned 8-, 16-, 32-
-  and 64-bit integers, REAL32/REAL64, and VISIBLE_STRING. The row stands in the same object list and is sorted with the
-  other entries by dragging; its address column says *SDO object*, and the name column shows the remote
-  node, address and type. The record is stored in the `items` of its `CO_menu:<id>` property as
-  `"sdo":true` with `nodeId`, `address`, `dataType`, `decimals` and `labels`. The web preview shows the
+  and 64-bit integers, REAL32/REAL64, and VISIBLE_STRING. The *Node ID source* select chooses where the
+  node ID comes from: *Fixed value* uses the numeric *Node ID* input, and every readable UNSIGNED8 object
+  of the user interface (a VAR or a sub entry of an ARRAY/RECORD) can supply it instead — the numeric
+  input is disabled then and keeps its value only for older editors, not as a runtime fallback. The display
+  reads the source object when an SDO request starts; its runtime value must be 1 to 127, otherwise the row
+  stays blank. A current source that dangles, has the wrong
+  type or is hidden stays selectable and is marked, so it can be corrected. The row stands in the same
+  object list and is sorted with the other entries by dragging; its address column says *SDO object*, and
+  the name column shows the remote node — the fixed ID, or `@0x...` with the address of the source
+  object —, the remote address and the type. The record is stored in the `items` of its `CO_menu:<id>`
+  property as `"sdo":true` with `nodeId`, `address`, `dataType`, `decimals` and `labels`; a node ID
+  source adds the optional `nodeIdObject` with the address of the local object (a VAR without
+  sub-index, a sub entry with it), and files without it remain unchanged. The web preview shows the
   configured row but no live value, because the browser has no CAN bus. *Export C* writes the remote item
-  into `menu_items[]` with `.node_id` and `.data_size`, and names its row with `UI_MENU_ROW_SDO`. An
-  invalid remote configuration is omitted from the C export with a warning. The display queries visible
-  SDO rows once when their menu is opened; a row is read-only. A communication
-  reset invalidates cached values and queues visible rows again.
+  into `menu_items[]` with `.node_id` and `.data_size`, and names its row with `UI_MENU_ROW_SDO`; with a
+  node ID source it writes `.node_id = UI_MENU_NODE_ID_FROM_OD` plus `.node_id_index` and `.node_id_sub`
+  of the source object instead of the fixed `.node_id`. An invalid remote configuration — also a source
+  that is missing, no readable UNSIGNED8 entry or a complex parent — is omitted from the C export with a
+  warning. The display queries visible SDO rows once when their menu is opened; a row is read-only. A
+  communication reset invalidates cached values and queues visible rows again.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the
@@ -123,7 +134,8 @@ CANopenEditor, where it is called meta project).
   instead: the menus with their layout (orientation, anchor, alignment, sticky, spacings, the mark for the
   PIN), the texts of the linked entries (labels per language, unit, multiplier, value texts, data type) and
   the multi objects with their label per language, their addresses and their separator, and the SDO
-  objects with their remote node, address, data type and decimals. The
+  objects with their remote node (fixed or from a local UNSIGNED8 object), address, data type and
+  decimals. The
   tables match `ui_menu.h` of the display project, which builds and operates the menu from them and
   reads local values from its own object dictionary and remote values with SDO. A menu names the rows it
   shows in display order in `rows_*`: a linked entry (`UI_MENU_ROW_ITEM`), a multi object

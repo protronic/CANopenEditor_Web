@@ -16,6 +16,13 @@
  * node ID and payload size in the same item table; its row is UI_MENU_ROW_SDO and the display reads it
  * with an SDO upload instead.
  *
+ * The node ID of an SDO object can come from a local object instead of the fixed value: the item then
+ * carries .node_id = UI_MENU_NODE_ID_FROM_OD with .node_id_index and .node_id_sub of a readable
+ * UNSIGNED8 entry, and the display reads the node ID from that entry when an SDO request starts. The
+ * fixed node ID stays in the editor for older editors and is validated as before, but is not a runtime
+ * fallback; a source that is
+ * missing, no readable UNSIGNED8 entry or a complex parent omits the row with a warning.
+ *
  * The export is self-contained: it needs no meta.c, so a display project that has never seen the
  * texts of the user interface can show the menu 1:1 as in the preview of the Menu Structure tab.
  *
@@ -64,6 +71,7 @@ import {
   MenuTree,
   isMultiObject,
   isSdoDataType,
+  isSdoNodeIdSource,
   isSdoObject,
   menuNodes,
   sdoAddress,
@@ -104,6 +112,8 @@ interface ItemRecord {
   sub: number;
   /** 0 for a local object, or the CANopen node ID of a remote SDO server. */
   nodeId: number;
+  /** Local object the node ID is read from at runtime; undefined for a fixed node ID and for local items. */
+  nodeIdSource?: MetaAddress;
   /** Payload size of a remote numeric value; 0 for local values and variable-length strings. */
   dataSize: number;
   type: string;
@@ -298,13 +308,17 @@ export function writeMenuC(
   };
 
   /**
-   * Index of a remote item; equal configurations share a record, different labels or formats do not.
-   * Invalid remote rows are omitted: in particular, node ID 0 must never turn into a local OD read.
+   * Index of a remote item; equal configurations share a record, different labels, formats or node ID
+   * sources do not. Invalid remote rows are omitted: in particular, node ID 0 must never turn into a
+   * local OD read. The retained fixed node ID is validated even while a source is set for compatibility
+   * with older editors, not as a runtime fallback; the source itself must be a readable UNSIGNED8 entry
+   * of the object dictionary (or of the user interface when no object dictionary is open).
    */
   const sdoItemOf = (sdo: MenuSdoObject): number | null => {
     const address = sdoAddress(sdo);
     const labelKey = Object.keys(sdo.labels).sort().map((language) => `${language}:${sdo.labels[language]}`).join('|');
-    const key = ['sdo', sdo.nodeId, address, sdo.dataType, sdo.decimals, labelKey].join('|');
+    const sourceKey = sdo.nodeIdObject ? formatMetaAddress(sdo.nodeIdObject) : '';
+    const key = ['sdo', sdo.nodeId, sourceKey, address, sdo.dataType, sdo.decimals, labelKey].join('|');
     const known = itemIndex.get(key);
     if (known != null) {
       return known;
@@ -312,6 +326,11 @@ export function writeMenuC(
     let valid = true;
     if (!Number.isInteger(sdo.nodeId) || sdo.nodeId < 1 || sdo.nodeId > 127) {
       warnings.push(`${sdoName(sdo)}: invalid CANopen node ID; use 1 to 127. The row is not exported.`);
+      valid = false;
+    }
+    if (sdo.nodeIdObject && !isSdoNodeIdSource(od ?? meta, sdo.nodeIdObject)) {
+      warnings.push(`${sdoName(sdo)}: node ID source ${formatMetaAddress(sdo.nodeIdObject)} is no readable `
+        + 'UNSIGNED8 entry (missing, wrong type or a complex parent). The row is not exported.');
       valid = false;
     }
     if (!Number.isInteger(sdo.index) || sdo.index <= 0 || sdo.index > 0xffff
@@ -335,6 +354,7 @@ export function writeMenuC(
       index: sdo.index,
       sub: sdo.sub,
       nodeId: sdo.nodeId,
+      nodeIdSource: sdo.nodeIdObject,
       dataSize: sdoDataSize(sdo.dataType),
       type: dataTypeConstant(sdo.dataType),
       name: sdoName(sdo),
@@ -462,7 +482,13 @@ export function writeMenuC(
     out.push(`    { /* ${comment} */`);
     out.push(`      .index = 0x${item.index.toString(16).toUpperCase().padStart(4, '0')},`);
     out.push(`      .sub = ${item.sub},`);
-    if (item.nodeId !== 0) {
+    if (item.nodeIdSource) {
+      /* the display reads the node ID from the local object when an SDO request starts */
+      out.push('      .node_id = UI_MENU_NODE_ID_FROM_OD,');
+      out.push(`      .node_id_index = 0x${item.nodeIdSource.index.toString(16).toUpperCase().padStart(4, '0')},`);
+      out.push(`      .node_id_sub = ${item.nodeIdSource.sub ?? 0},`);
+      out.push(`      .data_size = ${item.dataSize},`);
+    } else if (item.nodeId !== 0) {
       out.push(`      .node_id = ${item.nodeId},`);
       out.push(`      .data_size = ${item.dataSize},`);
     }

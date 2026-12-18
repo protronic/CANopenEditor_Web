@@ -2,7 +2,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, createEntry, findObject, hex4 } from '../model/device';
 import { addMapping, addPdo, pdoSlots, setMappingEntry, setPdoField } from './pdo';
-import { addSdoObject, createMenuTree, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId, setSdoObjectLabel, setSdoSub } from './menu';
+import { MenuSdoObject, addSdoObject, createMenuTree, setSdoDataType, setSdoDecimals, setSdoIndex, setSdoNodeId,
+  setSdoNodeIdObject, setSdoObjectLabel, setSdoSub } from './menu';
 import { readFixture } from './spec-fixtures';
 import { XddFormatError, parseXdd, writeXdd } from './xdd-codec';
 
@@ -261,5 +262,36 @@ describe('writeXdd', () => {
 
     const parsed = parseXdd(writeXdd(document, new Date('2026-11-03T10:00:00Z')));
     expect(parsed.menu?.root.entries).toEqual([sdo]);
+  });
+
+  it('round-trips an SDO node ID source through the XUI menu properties', () => {
+    const document = createEmptyDocument();
+    document.objects.push(
+      createEntry({ index: 0x2200, name: 'NodeId', dataType: 'UNSIGNED8' }),
+      createEntry({
+        index: 0x2300,
+        name: 'Sources',
+        objectType: 'RECORD',
+        subObjects: [createEntry({ index: 0x2300, subIndex: 1, name: 'NodeIdSub', dataType: 'UNSIGNED8' })],
+      }),
+    );
+    const menu = createMenuTree();
+    const sdo = addSdoObject(menu.root)!;
+    setSdoNodeId(sdo, 42);
+    setSdoIndex(sdo, 0x3456);
+    setSdoSub(sdo, 2);
+    // a VAR source is normalized to sub 0 and stored without sub-index
+    expect(setSdoNodeIdObject(sdo, { index: 0x2200, sub: null }, document)).toBe(true);
+    document.menu = menu;
+
+    const parsed = parseXdd(writeXdd(document, new Date('2026-11-03T10:00:00Z')));
+    expect(parsed.menu?.root.entries).toEqual([sdo]);
+    expect((parsed.menu?.root.entries[0] as MenuSdoObject).nodeIdObject).toEqual({ index: 0x2200, sub: 0 });
+
+    // a sub entry source keeps its sub-index
+    expect(setSdoNodeIdObject(sdo, { index: 0x2300, sub: 1 }, document)).toBe(true);
+    const parsedSub = parseXdd(writeXdd(document, new Date('2026-11-03T10:00:00Z')));
+    expect(parsedSub.menu?.root.entries).toEqual([sdo]);
+    expect((parsedSub.menu?.root.entries[0] as MenuSdoObject).nodeIdObject).toEqual({ index: 0x2300, sub: 1 });
   });
 });

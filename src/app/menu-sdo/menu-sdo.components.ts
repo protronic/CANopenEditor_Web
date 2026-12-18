@@ -18,19 +18,32 @@ import {
   SDO_DECIMALS_MAX,
   SDO_NODE_ID_MAX,
   SDO_NODE_ID_MIN,
+  isSdoNodeIdSource,
   setSdoDataType,
   setSdoDecimals,
   setSdoIndex,
   setSdoNodeId,
+  setSdoNodeIdObject,
   setSdoObjectLabel,
   setSdoSub,
   sdoLabel,
 } from '../xdd/menu';
-import { formatMetaAddress, parseMetaAddress } from '../xdd/meta';
+import { entryAt, formatMetaAddress, parseMetaAddress } from '../xdd/meta';
+import { objectRow, objectRows } from '../menu-editor/object-rows';
+
+/** One option of the node ID source select: the fixed value or a local UNSIGNED8 object. */
+interface NodeIdSourceOption {
+  /** '' for the fixed value, else the formatted address of the source object. */
+  key: string;
+  label: string;
+  /** Why the current source cannot be used; only set for the option of an invalid current source. */
+  problem?: 'dangling' | 'wrong-type';
+}
 
 /**
- * Floating editor of a remote SDO object. The remote node has no entry in the local user interface, so
- * the node ID, address and data type are entered here instead of being picked from the object list.
+ * Floating editor of a remote SDO object. The remote value has no entry in the local user interface, so
+ * its address and data type are configured here. The server node ID is either entered as a fixed value or
+ * picked from a readable local UNSIGNED8 object.
  */
 @Component({
   selector: 'app-menu-sdo',
@@ -75,6 +88,50 @@ export class MenuSdoComponent {
     return sdoLabel(this.sdo(), this.language(), this.fallback());
   });
 
+  /** Key of the selected node ID source option: '' for the fixed value, else the source address. */
+  readonly nodeIdSourceKey = computed(() => {
+    this.revision();
+    const source = this.sdo().nodeIdObject;
+    return source ? formatMetaAddress(source) : '';
+  });
+
+  /**
+   * Options of the node ID source select: "Fixed value" and every readable UNSIGNED8 object of the
+   * user interface. The current source stays as an option even when it dangles, has the wrong type or
+   * is hidden in the GUI lists — clearly marked, so it can be corrected.
+   */
+  readonly nodeIdSourceOptions = computed<NodeIdSourceOption[]>(() => {
+    this.revision();
+    const document = this.store.metaOf(this.device())?.document;
+    const current = this.sdo().nodeIdObject;
+    const options: NodeIdSourceOption[] = [{ key: '', label: 'Fixed value' }];
+    if (document) {
+      const language = this.language();
+      const fallback = this.fallback();
+      for (const row of objectRows(document, language, fallback)) {
+        if (isSdoNodeIdSource(document, row.address)) {
+          options.push({ key: row.key, label: `${row.addressText} — ${row.text || row.name}` });
+        }
+      }
+    }
+    if (current) {
+      const key = formatMetaAddress(current);
+      if (!options.some((option) => option.key === key)) {
+        const entry = document ? entryAt(document, current) : null;
+        if (!document || !entry) {
+          options.push({ key, label: `${key} — no entry in the user interface (any more)`, problem: 'dangling' });
+        } else if (!isSdoNodeIdSource(document, current)) {
+          options.push({ key, label: `${key} — ${entry.name} is no readable UNSIGNED8 value`, problem: 'wrong-type' });
+        } else {
+          /* a valid source that objectRows leaves out is hidden in the GUI lists */
+          const row = objectRow(document, current, this.language(), this.fallback());
+          options.push({ key, label: `${row.addressText} — ${row.text || row.name} (hidden in the GUI lists)` });
+        }
+      }
+    }
+    return options;
+  });
+
   constructor() {
     /* the same window can be reused for another row: an error of the previous index does not follow it */
     effect(() => {
@@ -101,6 +158,23 @@ export class MenuSdoComponent {
 
   setNodeId(value: number | string | null): void {
     if (setSdoNodeId(this.sdo(), Number(value))) {
+      this.touch();
+    }
+  }
+
+  /**
+   * Selects the node ID source; '' chooses the fixed value and clears only the source, so the retained
+   * node ID applies again. Any other key is the address of a local UNSIGNED8 object.
+   */
+  setNodeIdSource(key: string): void {
+    if (!key) {
+      setSdoNodeIdObject(this.sdo(), null);
+      this.touch();
+      return;
+    }
+    const address = parseMetaAddress(key);
+    const meta = this.store.metaOf(this.device());
+    if (address && meta && setSdoNodeIdObject(this.sdo(), address, meta.document)) {
       this.touch();
     }
   }

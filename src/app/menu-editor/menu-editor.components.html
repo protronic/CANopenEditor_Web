@@ -252,7 +252,7 @@
                           </td>
                           <td>
                             <span>{{ row.label }}</span>
-                            <small class="mn-tech">({{ row.sdo.nodeId }}, {{ row.address }}, {{ row.sdo.dataType }})</small>
+                            <small class="mn-tech">({{ row.nodeIdText }}, {{ row.address }}, {{ row.sdo.dataType }})</small>
                             @if (row.sdo.dataType === 'REAL32' || row.sdo.dataType === 'REAL64') {
                               <small class="mn-tech">{{ row.sdo.decimals }} decimals</small>
                             }

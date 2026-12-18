@@ -66,6 +66,7 @@ import {
   setLinkTargetId,
   sdoAddress,
   sdoLabel,
+  sdoNodeIdText,
 } from '../xdd/menu';
 import {
   MetaAddress,
@@ -91,7 +92,7 @@ type WindowKind = 'preview' | 'colors' | 'multi' | 'sdo';
 type EntryRow =
   | { kind: 'item'; row: ObjectRow }
   | { kind: 'multi'; multi: MenuMultiObject; label: string; addresses: string }
-  | { kind: 'sdo'; sdo: MenuSdoObject; label: string; address: string };
+  | { kind: 'sdo'; sdo: MenuSdoObject; label: string; address: string; nodeIdText: string };
 
 /** Distance of the floating windows to the edge of the page, in pixels. */
 const WINDOW_MARGIN = 24;
@@ -997,7 +998,10 @@ export class MenuEditorComponent {
     const fallback = this.fallback();
     return this.selectedNode().entries.map((entry) => {
       if (isSdoObject(entry)) {
-        return { kind: 'sdo', sdo: entry, label: sdoLabel(entry, language, fallback), address: sdoAddress(entry) };
+        return {
+          kind: 'sdo', sdo: entry, label: sdoLabel(entry, language, fallback),
+          address: sdoAddress(entry), nodeIdText: sdoNodeIdText(entry),
+        };
       }
       return isMultiObject(entry)
         ? { kind: 'multi', multi: entry, label: this.multiLabel(entry), addresses: this.multiAddresses(entry) }

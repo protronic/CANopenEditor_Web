@@ -21,9 +21,18 @@
         <div class="msd-fields">
           <label class="msd-field">Node ID
             <input type="number" [min]="nodeMin" [max]="nodeMax" step="1"
-                   [ngModel]="sdo().nodeId" (ngModelChange)="setNodeId($event)" aria-label="CANopen node ID" />
+                   [ngModel]="sdo().nodeId" (ngModelChange)="setNodeId($event)" aria-label="CANopen node ID"
+                   [disabled]="!!sdo().nodeIdObject"
+                   [title]="sdo().nodeIdObject ? 'Retained for older editors; the source object supplies the runtime node ID' : ''" />
           </label>
-          <label class="msd-field">Index
+          <label class="msd-field msd-source-field">Node ID source
+            <select [ngModel]="nodeIdSourceKey()" (ngModelChange)="setNodeIdSource($event)" aria-label="Node ID source">
+              @for (option of nodeIdSourceOptions(); track option.key) {
+                <option [value]="option.key" [class.msd-source-problem]="!!option.problem">{{ option.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="msd-field msd-index-field">Index
             <input class="msd-index" type="text" spellcheck="false" [value]="indexText()"
                    (change)="setIndex($event)" aria-label="Remote object index" />
           </label>
@@ -49,6 +58,9 @@
           <p class="msd-error">Enter a hexadecimal index from 0x0001 to 0xFFFF.</p>
         }
         <p class="msd-hint">The display reads this remote value once when a menu containing the row is opened.
-          The web preview has no CAN bus and shows no live value. Node ID 1–127, subindex 0–255.</p>
+          The web preview has no CAN bus and shows no live value. Node ID 1–127, subindex 0–255.
+          With a node ID source, the display reads the node ID from the local object when an SDO request
+          starts; its runtime value must be 1–127, otherwise the row stays blank. The fixed Node ID is
+          retained only for older editors, not as a runtime fallback.</p>
       </div>
     </div>
