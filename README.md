@@ -81,7 +81,8 @@ CANopenEditor, where it is called meta project).
   the display would: its label, then the values of its objects with the separator between them. *Export C*
   writes it into `menu_multis[]` (`.labels` per language, `.items` as the addresses it shows, `.separator`)
   and names it in the `rows` of its menu with `UI_MENU_ROW_MULTI`, so the display shows the row where the
-  editor put it. A row of a multi object only reads: it opens no menu and takes no click.
+  editor put it. A row of a multi object only reads: a click selects it and marks it like an entry, but it
+  opens no menu.
 - Every menu except the main menu has the checkbox *Require PIN to display* in the *Menu Structure* tab:
   it marks the menus the display should ask for its PIN before it shows them, and the tree marks such a
   menu with the closed lock of the preview. The mark is stored in the
